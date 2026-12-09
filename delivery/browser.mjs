@@ -53,10 +53,10 @@ try {
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   const word=(id,mode='paper')=>page.locator(`[data-paper-view="${mode}"] [data-paper-first="${id}"]`);
-  const rail=page.locator('#discussion');
-  const group=id=>rail.locator(`[data-group="${id}"]`);
+  const reader=page.locator('#paper-reader');
+  const group=id=>reader.locator(`[data-group="${id}"]`);
   const cards=id=>group(id).locator('.note-card');
-  const empty=()=>rail.locator('.compact-editor');
+  const empty=()=>reader.locator('.compact-editor');
   const noEditor=()=>empty().waitFor({state:'detached'});
   const expectCount=(locator,count)=>page.waitForFunction(
     ({selector,count})=>document.querySelectorAll(selector).length===count,
@@ -64,8 +64,8 @@ try {
   );
 
   async function add(text) {
-    await rail.getByRole('textbox',{name:'新备注或评论'}).fill(text);
-    await rail.getByRole('button',{name:'确定',exact:true}).click();
+    await reader.getByRole('textbox',{name:'新备注或评论'}).fill(text);
+    await reader.getByRole('button',{name:'确定',exact:true}).click();
     await noEditor();
   }
   const toggle=card=>card.locator('.note-toggle');
@@ -79,7 +79,7 @@ try {
   const assertCleared=async () => {
     await noEditor();
     assert.equal(await page.locator('.paper-selected').count(),0);
-    assert.equal(await rail.locator('.is-related, .new-note').count(),0);
+    assert.equal(await reader.locator('.is-related, .new-note').count(),0);
     assert.equal(new URL(page.url()).hash,'');
     assert.equal(await clearButton.isVisible(),false);
   };
@@ -115,7 +115,8 @@ try {
   assert.equal(await group('demo-s1').getByRole('button',{name:'新建',exact:true}).isVisible(),true);
   await clearButton.click();
   await assertCleared();
-  assert.equal(await rail.isVisible(),false);
+  assert.equal(await reader.locator('.note-group').count(),0);
+  assert.equal(await reader.evaluate(el=>el.classList.contains('has-comments')),false);
 
   await word('demo-s1').click();
   await add('第一条普通备注');
@@ -129,7 +130,7 @@ try {
   await toggle(cards('demo-s1').first()).click();
   await word('demo-s1').click();
   assert.equal(await empty().count(),0);
-  assert.equal(await group('demo-s1').evaluate(el=>el.lastElementChild.textContent),'新建');
+  assert.equal(await group('demo-s1').evaluate(el=>el.querySelector('.note-card:last-of-type').nextElementSibling.textContent),'新建');
   await group('demo-s1').getByRole('button',{name:'新建'}).click();
   await add('第二条普通备注');
   await word('demo-s2').click();
@@ -149,7 +150,7 @@ try {
   await cards('demo-s2').first().hover();
   assert(await word('demo-s2').evaluate(node=>node.classList.contains('paper-hover')));
   await page.getByRole('button',{name:'目录'}).hover();
-  assert.equal(await rail.locator('.is-hovered').count(),0);
+  assert.equal(await reader.locator('.is-hovered').count(),0);
   assert.equal(await page.evaluate(()=>scrollY),scroll);
   await page.getByRole('button',{name:'中文论文'}).click();
   assert(await word('demo-s1','paper-zh').evaluate(node=>node.classList.contains('paper-has-notes')));
@@ -165,10 +166,47 @@ try {
   assert.equal(await collapsed(cards('demo-s1').first()),'true');
   assert.equal(await collapsed(cards('demo-s1').last()),'false');
   assert(await word('demo-s1','paper-zh').evaluate(e=>e.classList.contains('paper-has-notes')));
-  const noteRect=await rail.boundingBox(), readerRect=await page.locator('#paper-reader').boundingBox();
-  assert(readerRect.x+readerRect.width<=noteRect.x+1);
   await page.screenshot({path:join(evidence,'cleared-selection.png')});
-  checks.push('R1: bilingual markers, both related cards, hover does not alter open state or position; Escape, repeated click and the sidebar button clear selection without altering saved notes or card expansion, including after the last note is deleted');
+  checks.push('R1: bilingual markers, both related cards, hover does not alter open state or position; Escape, repeated click and the margin button clear selection without altering saved notes or card expansion, including after the last note is deleted');
+
+  await page.setViewportSize({width:1420,height:665});
+  await page.getByRole('button',{name:'目录'}).hover();
+  await page.evaluate(()=>scrollTo(0,0));
+  await page.evaluate(()=>document.fonts.ready.then(()=>true));
+  const marginGeometry=()=>page.evaluate(()=>{
+    const first=document.querySelector('[data-group="demo-s1"]');
+    const second=document.querySelector('[data-group="demo-s2"]');
+    const margin=first.parentElement;
+    const paper=margin.previousElementSibling;
+    const source=paper.querySelector('[data-paper-first="demo-s1"]');
+    const neighbor=paper.querySelector('[data-paper-first="demo-s2"]');
+    const style=getComputedStyle(margin);
+    return {
+      scroll:scrollY, paperRight:paper.getBoundingClientRect().right,
+      sourceTop:source.getBoundingClientRect().top, neighborTop:neighbor.getBoundingClientRect().top,
+      first:first.getBoundingClientRect().toJSON(), second:second.getBoundingClientRect().toJSON(),
+      background:style.backgroundColor, overflow:style.overflowY, position:style.position,
+    };
+  });
+  const before=await marginGeometry();
+  assert(before.first.left>before.paperRight,'cards belong beyond the edge of the paper');
+  assert(Math.abs(before.first.top-before.sourceTop)<2,'first group should start at the sentence');
+  assert(before.neighborTop<before.first.bottom,'fixture must contain a real collision');
+  assert(before.second.top>=before.first.bottom+7,'the next group must not overlap');
+  assert.equal(before.background,'rgba(0, 0, 0, 0)');
+  assert.equal(before.overflow,'visible');
+  assert.equal(before.position,'relative');
+  assert.equal(await page.locator('#discussion').count(),0);
+  await page.screenshot({path:join(evidence,'margin-before-scroll.png')});
+  await page.evaluate(()=>scrollBy(0,145));
+  const scrolled=await marginGeometry();
+  assert(scrolled.scroll-before.scroll>=140);
+  assert.equal(before.first.top-scrolled.first.top,scrolled.scroll-before.scroll);
+  assert.equal(before.sourceTop-scrolled.sourceTop,scrolled.scroll-before.scroll);
+  assert.equal(before.second.top-scrolled.second.top,scrolled.scroll-before.scroll);
+  await page.screenshot({path:join(evidence,'margin-after-scroll.png')});
+  await page.setViewportSize({width:1420,height:1000});
+  checks.push('R4.2 desktop: first group aligns with its sentence, the colliding group moves down, the margin is transparent and has no scroll container, and the paper and both groups move by the window scroll distance');
 
   await word('demo-s1','paper-zh').click();
   assert.equal(new URL(page.url()).hash,'#demo-s1');
@@ -176,12 +214,12 @@ try {
   await noEditor();
   assert.equal(new URL(page.url()).hash,'#demo-s1');
   assert.equal(await page.locator('.paper-selected').count(),0);
-  assert.equal(await rail.locator('.is-related, .new-note').count(),0);
+  assert.equal(await reader.locator('.is-related, .new-note').count(),0);
   assert.equal(await collapsed(cards('demo-s1').first()),'false');
   await toggle(cards('demo-s1').first()).click();
   await cards('demo-s1').first().getByRole('button',{name:'编辑',exact:true}).click();
-  await rail.getByRole('textbox',{name:'编辑备注'}).fill('原备注加问 @AI 这为什么成立？');
-  await rail.getByRole('button',{name:'确定',exact:true}).click();
+  await reader.getByRole('textbox',{name:'编辑备注'}).fill('原备注加问 @AI 这为什么成立？');
+  await reader.getByRole('button',{name:'确定',exact:true}).click();
   await noEditor();
   let pending=cli(['pending']);
   assert.equal(pending.length,1);
@@ -204,8 +242,8 @@ try {
   assert.equal(answer1.rounds[0].question,first.question);
   await cards('demo-s1').first().getByRole('button',{name:'追问',exact:true}).waitFor({timeout:8000});
   await cards('demo-s1').first().getByRole('button',{name:'追问',exact:true}).click();
-  await rail.getByRole('textbox',{name:'追问'}).fill('@AI 那么边界条件呢？');
-  await rail.getByRole('button',{name:'确定',exact:true}).click();
+  await reader.getByRole('textbox',{name:'追问'}).fill('@AI 那么边界条件呢？');
+  await reader.getByRole('button',{name:'确定',exact:true}).click();
   await noEditor();
   pending=cli(['pending']);
   assert.equal(pending.length,1);
@@ -236,7 +274,7 @@ try {
   assert.equal(await word('demo-s1','paper-zh').evaluate(node=>node.classList.contains('paper-has-notes')),false);
   assert.equal(await cards('demo-s2').count(),1);
   await word('demo-s3','paper-zh').click();
-  await rail.getByRole('textbox',{name:'新备注或评论'}).fill('服务器未确认前不能出现卡片');
+  await reader.getByRole('textbox',{name:'新备注或评论'}).fill('服务器未确认前不能出现卡片');
   let release;
   const blocked=new Promise(resolve=>{release=resolve;});
   let requestArrived;
@@ -247,24 +285,27 @@ try {
     await blocked;
     await route.fulfill({status:503,contentType:'application/json',body:'{"error":"验收注入的写入失败"}'});
   });
-  await rail.getByRole('button',{name:'确定',exact:true}).click();
+  await reader.getByRole('button',{name:'确定',exact:true}).click();
   await arrived;
   assert.equal(await cards('demo-s3').count(),0);
   assert.equal((await list()).some(note=>note.sentence_id==='demo-s3'),false);
   release();
-  await rail.getByRole('status').getByText('验收注入的写入失败').waitFor();
-  assert.equal(await rail.getByRole('textbox',{name:'新备注或评论'}).inputValue(),'服务器未确认前不能出现卡片');
+  await reader.getByRole('status').getByText('验收注入的写入失败').waitFor();
+  assert.equal(await reader.getByRole('textbox',{name:'新备注或评论'}).inputValue(),'服务器未确认前不能出现卡片');
   await page.unroute('**/api/doc/demo/notes');
-  await rail.getByRole('button',{name:'确定',exact:true}).click();
+  await reader.getByRole('button',{name:'确定',exact:true}).click();
   await noEditor();
   assert.equal(await cards('demo-s3').count(),1);
-  await page.screenshot({path:join(evidence,'annotation-sidebar.png')});
+  await page.screenshot({path:join(evidence,'annotation-margin.png')});
   checks.push('R2: minimal composer, cancel with no persistence, folded controls, save acknowledgement, retry, delete with marker and neighbor checks');
   const long=demoDocument();
   const fixture=join(dir,'long.html');
   const index=join(dir,'long.json');
-  const withSpace=long.markup.replaceAll('<span class="demo-sentence" data-paper-first="demo-s3"', '<span style="display:block;height:900px"></span><span class="demo-sentence" data-paper-first="demo-s3"');
-  await writeFile(fixture,'<main id="paper-reader">'+withSpace+'</main>');
+  long.sentences.push({id:'demo-s4',en:'Another page.',zh:'另一页。'});
+  const twoPages=long.markup
+    .replaceAll('<span class="demo-sentence" data-paper-first="demo-s3"', '<span style="display:block;height:900px"></span><span class="demo-sentence" data-paper-first="demo-s3"')
+    .replaceAll('</article></section>','</article><article class="demo-page paper-page"><p><span tabindex="0" data-paper-first="demo-s4" data-paper-sentence="demo-s4">Page two</span></p></article></section>');
+  await writeFile(fixture,'<main id="paper-reader">'+twoPages+'</main>');
   await writeFile(index,JSON.stringify({title:long.title,title_zh:long.title_zh,pairs:long.sentences}));
   cli(['import','long',fixture,index]);
   for (let n=1;n<=13;n++) {
@@ -274,6 +315,19 @@ try {
     });
     assert.equal(response.status,201);
   }
+  const laterNote=await fetch(base+'/api/doc/long/notes',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({sentence_id:'demo-s4',body:'第二页的备注'}),
+  });
+  assert.equal(laterNote.status,201);
+  await page.goto(base+'/p/long');
+  const secondPageGroup=group('demo-s4');
+  await secondPageGroup.waitFor();
+  assert(await secondPageGroup.evaluate(el=>{
+    const paper=el.parentElement.previousElementSibling;
+    const anchor=paper.querySelector('[data-paper-first="demo-s4"]');
+    return anchor && Math.abs(el.getBoundingClientRect().top-anchor.getBoundingClientRect().top)<2;
+  }));
   const mobile=await browser.newPage({viewport:{width:390,height:600}});
   await mobile.goto(base+'/p/long#demo-s3');
   assert(await mobile.evaluate(()=>scrollY>500));
@@ -281,15 +335,26 @@ try {
   const mobileEditor=mobile.getByRole('textbox',{name:'新备注或评论'});
   await mobileEditor.waitFor({state:'visible'});
   await mobile.waitForFunction(()=>{
-    const box=document.querySelector('.compact-editor').getBoundingClientRect();
-    const rail=document.querySelector('#discussion').getBoundingClientRect();
-    return box.top>=Math.max(62,rail.top)-1 && box.bottom<=Math.min(innerHeight,rail.bottom)+1;
+    const form=document.querySelector('.compact-editor');
+    const box=form.getBoundingClientRect();
+    const toolbar=document.querySelector('.app-toolbar').getBoundingClientRect();
+    return box.top>=toolbar.bottom-1 && box.bottom<=innerHeight+1 && box.right<=innerWidth;
   },null,{timeout:3000});
+  assert(await mobileEditor.evaluate(input=>{
+    const margin=input.closest('.page-comments');
+    const paper=margin.previousElementSibling;
+    const nextPaper=margin.parentElement.nextElementSibling.querySelector('.paper-page');
+    return paper.querySelector('[data-paper-first="demo-s3"]')
+      && margin.querySelectorAll('.note-card').length===13
+      && margin.getBoundingClientRect().top>=paper.getBoundingClientRect().bottom
+      && margin.getBoundingClientRect().bottom<=nextPaper.getBoundingClientRect().top;
+  }));
+  await mobile.screenshot({path:join(evidence,'mobile-composer.png')});
   await mobileEditor.fill('在窄屏正文深处也能直接填写。');
   await mobile.getByRole('button',{name:'确定',exact:true}).click();
   await mobile.locator('[data-group="demo-s3"] .note-card').waitFor();
   await mobile.screenshot({path:join(evidence,'mobile-annotation.png')});
-  checks.push('R4: local process restarted over the same SQLite file; narrow-screen editor is visible inside its scrollable rail after 13 preceding cards; no external model or publication data used');
+  checks.push('R4: real service restart over SQLite; each group stays with its paper page, and the narrow-screen editor fits in the document viewport after 13 preceding cards and before the next page');
   assert.deepEqual(errors,[]);
   await writeFile(join(evidence,'browser-result.json'),JSON.stringify({status:'passed',checks},null,2)+'\n');
   console.log(checks.join('\n'));
