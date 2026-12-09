@@ -1,11 +1,13 @@
 {
   "status": "passed",
   "checks": [
+    "R1.7: fixed left-edge controls, transparent directory leaves paper bounds intact, pointer transit and exit, keyboard access, chapter jump and bilingual controls without the top toolbar",
     "R1: bilingual markers, both related cards, hover does not alter open state or position; Escape, repeated click and the margin button clear selection without altering saved notes or card expansion, including after the last note is deleted",
     "R4.2 desktop: first group aligns with its sentence, the colliding group moves down, the margin is transparent and has no scroll container, and the paper and both groups move by the window scroll distance",
     "R2.1: a long collapsed preview actually truncates; expanded plain and AI cards each display their text once, with status and time retained",
     "R3: editable pending questions preserve history; unrelated updates preserve an open draft, a reply closes it without submission, and an open follow-up can be saved after reviewing the prior reply",
     "R2: minimal composer, cancel with no persistence, folded controls, save acknowledgement, retry, delete with marker and neighbor checks",
+    "R1.7 import: legacy toolbar controls remain hidden and legacy scroll padding does not leave a top gap when opening a deep link",
     "R2.3: separate icon buttons provide keyboard and touch access; deletion stays in the header with confirmation and editing is adjacent to the editable item",
     "R4: restart over SQLite; in a mixed import, printed-page comments stay with their page and unpaginated prose has adjacent comments. The narrow-screen editor fits after 13 earlier cards and before page two",
     "R4.2: opening, collapsing and resizing a footer editor preserve both page bounds; margin cards avoid cross-page overlap and final overflow remains reachable through document scrolling"

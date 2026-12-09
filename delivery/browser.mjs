@@ -84,6 +84,57 @@ try {
     assert.equal(await clearButton.isVisible(),false);
   };
 
+  await page.setViewportSize({width:1420,height:650});
+  await page.goto(base+'/p/demo');
+  const contentsToggle=page.getByRole('button',{name:'目录',exact:true});
+  const contents=page.getByRole('navigation',{name:'目录',exact:true});
+  const english=page.getByRole('button',{name:'英文论文'});
+  const chinese=page.getByRole('button',{name:'中文论文'});
+  const paper=page.locator('[data-paper-view="paper"] .paper-page').first();
+  const beforeContents=await paper.boundingBox();
+  const trigger=await contentsToggle.boundingBox();
+  assert.equal(await page.locator('.app-toolbar').count(),0);
+  assert(trigger.x<24 && Math.abs(trigger.y+trigger.height/2-325)<1);
+  for (const language of [english,chinese]) {
+    const box=await language.boundingBox();
+    assert.equal(box.x,trigger.x);
+    assert(box.y>trigger.y+trigger.height);
+  }
+  assert.equal(await contents.isVisible(),false);
+  await contentsToggle.click();
+  assert.equal(await contentsToggle.getAttribute('aria-expanded'),'true');
+  assert.deepEqual(await paper.boundingBox(),beforeContents,'opening the directory must not move or resize the paper');
+  assert(await contents.evaluate(nav=>getComputedStyle(nav).backgroundColor.startsWith('rgba(')));
+  const panel=await contents.boundingBox();
+  await page.mouse.move(panel.x+12,trigger.y+trigger.height/2,{steps:8});
+  assert.equal(await contents.isVisible(),true,'the mouse must reach the adjacent directory without dismissing it');
+  await page.screenshot({path:join(evidence,'reader-navigation.png')});
+  await page.mouse.move(panel.x+panel.width+48,trigger.y+trigger.height/2);
+  await contents.waitFor({state:'hidden'});
+  assert.equal(await contentsToggle.getAttribute('aria-expanded'),'false');
+  assert.deepEqual(await paper.boundingBox(),beforeContents);
+
+  await contentsToggle.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  assert(await contents.getByRole('link',{name:'摘要',exact:true}).evaluate(link=>document.activeElement===link));
+  await page.keyboard.press('Escape');
+  await contents.waitFor({state:'hidden'});
+  assert(await contentsToggle.evaluate(button=>document.activeElement===button));
+  await contentsToggle.click();
+  await contents.getByRole('link',{name:'方法',exact:true}).click();
+  await contents.waitFor({state:'hidden'});
+  assert.equal(new URL(page.url()).hash,'#method');
+  assert(await page.evaluate(()=>scrollY>150));
+  assert.deepEqual(await contentsToggle.boundingBox(),trigger,'the trigger must stay at the left edge while reading');
+  await chinese.click();
+  assert.equal(await chinese.getAttribute('aria-pressed'),'true');
+  assert.equal(new URL(page.url()).hash,'#method');
+  await english.click();
+  assert.equal(await english.getAttribute('aria-pressed'),'true');
+  checks.push('R1.7: fixed left-edge controls, transparent directory leaves paper bounds intact, pointer transit and exit, keyboard access, chapter jump and bilingual controls without the top toolbar');
+
+  await page.setViewportSize({width:1420,height:1000});
   await page.goto(base+'/p/demo#demo-s1');
   await noEditor();
   assert.equal(await page.locator('.paper-selected').count(),0);
@@ -392,9 +443,10 @@ try {
     {id:'demo-s5',en:'Unpaginated prose.',zh:'未分页段落。'},
   );
   const mixedPages=long.markup
+    .replace(/(data-paper-view="paper(?:-zh)?">)/g,'$1<div class="paper-tools"><label>原文页码 <select data-paper-page-choice><option>843</option></select></label><span>点击句子可查看或添加备注。 深色下划线表示已有备注。</span></div>')
     .replaceAll('<span class="demo-sentence" data-paper-first="demo-s3"', '<span style="display:block;height:900px"></span><span class="demo-sentence" data-paper-first="demo-s3"')
     .replaceAll('</article></section>','</article><article class="demo-page paper-page"><p><span tabindex="0" data-paper-first="demo-s4" data-paper-sentence="demo-s4">Page two</span></p></article><p><span tabindex="0" data-paper-first="demo-s5" data-paper-sentence="demo-s5">Unpaginated prose</span></p></section>');
-  await writeFile(fixture,'<style>.paper-stage { overflow-x:auto; }</style><main id="paper-reader">'+mixedPages+'</main>');
+  await writeFile(fixture,'<style>html { scroll-padding-top:91px; } .paper-stage { overflow-x:auto; }</style><main id="paper-reader">'+mixedPages+'</main>');
   await writeFile(index,JSON.stringify({title:long.title,title_zh:long.title_zh,pairs:long.sentences}));
   cli(['import','long',fixture,index]);
   for (let n=1;n<=13;n++) {
@@ -409,7 +461,15 @@ try {
     body:JSON.stringify({sentence_id:'demo-s4',body:'第二页的备注'}),
   });
   assert.equal(laterNote.status,201);
-  await page.goto(base+'/p/long');
+  await page.goto(base+'/p/long#demo-s3');
+  assert.equal(await page.getByRole('combobox',{name:'原文页码'}).count(),0);
+  assert.equal(await page.getByText('点击句子可查看或添加备注。 深色下划线表示已有备注。',{exact:true}).first().isVisible(),false);
+  await page.waitForFunction(()=>{
+    const view=document.querySelector('[data-paper-view="'+document.documentElement.dataset.language+'"]');
+    const anchor=view.querySelector('[data-paper-first="demo-s3"]');
+    return Math.abs(anchor.getBoundingClientRect().top-16)<2;
+  },null,{timeout:5000});
+  checks.push('R1.7 import: legacy toolbar controls remain hidden and legacy scroll padding does not leave a top gap when opening a deep link');
   const secondPageGroup=group('demo-s4');
   await secondPageGroup.waitFor();
   assert(await secondPageGroup.evaluate(el=>{
@@ -427,8 +487,7 @@ try {
   await mobile.waitForFunction(()=>{
     const form=document.querySelector('.compact-editor');
     const box=form.getBoundingClientRect();
-    const toolbar=document.querySelector('.app-toolbar').getBoundingClientRect();
-    return box.top>=toolbar.bottom-1 && box.bottom<=innerHeight+1 && box.right<=innerWidth;
+    return box.top>=-1 && box.bottom<=innerHeight+1 && box.right<=innerWidth;
   },null,{timeout:3000});
   assert(await mobileEditor.evaluate(input=>{
     const margin=input.closest('.page-comments');
