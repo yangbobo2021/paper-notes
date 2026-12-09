@@ -171,10 +171,32 @@ export class Store {
     const body = text(content);
     return this.transaction(() => {
       const row = this.checkVersion(slug,id,version);
+      if (this.rounds(id).length) throw new AppError(409, '请在问答中编辑尚未收到回答的提问。');
       if (row.body === body) return this.noteWithRounds(row);
       const at = this.nextTime(row);
       this.db.prepare('UPDATE notes SET body=? WHERE id=?').run(body,id);
-      if (aiMention.test(body) && !this.rounds(id).length) this.ask(id,body,at);
+      if (aiMention.test(body)) this.ask(id,body,at);
+      this.touch(id,at);
+      return this.getNote(slug,id);
+    });
+  }
+
+  editQuestion(slug, id, version, roundId, content) {
+    const question = text(content);
+    if (!aiMention.test(question)) throw new AppError(400, '提问需要包含 @AI。');
+    return this.transaction(() => {
+      const row = this.checkVersion(slug,id,version);
+      const rounds = this.rounds(id);
+      const round = rounds.at(-1);
+      if (!round || round.id !== roundId || round.answer !== null)
+        throw new AppError(409, '只能编辑尚未收到回答的当前提问。');
+      if (round.question === question) return this.noteWithRounds(row);
+      const at = this.nextTime(row);
+      if (rounds.length === 1 && row.body === round.question)
+        this.db.prepare('UPDATE notes SET body=? WHERE id=?').run(question,id);
+      // Revoke the old queue ID so a worker cannot answer a superseded question.
+      this.db.prepare('DELETE FROM rounds WHERE id=?').run(roundId);
+      this.ask(id,question,at);
       this.touch(id,at);
       return this.getNote(slug,id);
     });
