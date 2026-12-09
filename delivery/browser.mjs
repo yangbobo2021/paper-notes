@@ -1,0 +1,223 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { once } from 'node:events';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { demoDocument } from '../src/documents.mjs';
+
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const dir=await mkdtemp(join(tmpdir(),'paper-notes-delivery-'));
+const evidence=process.env.ACCEPTANCE_EVIDENCE_DIR || join(process.cwd(),'test-results');
+await mkdir(evidence,{recursive:true});
+const reserve=createServer();
+reserve.listen(0,'127.0.0.1');
+await once(reserve,'listening');
+const port=reserve.address().port;
+await new Promise(done=>reserve.close(done));
+const env={...process.env,PORT:String(port),PAPER_NOTES_DB:join(dir,'delivery.sqlite')};
+const base='http://127.0.0.1:'+port;
+const cli=(args,input)=>JSON.parse(execFileSync(process.execPath,['src/cli.mjs',...args],{
+  env, input, encoding:'utf8', stdio:['pipe','pipe','pipe'],
+}));
+const checks=[];
+let service;
+let browser;
+
+async function start() {
+  service=spawn(process.execPath,['src/cli.mjs','serve'],{env,stdio:['ignore','pipe','pipe']});
+  for (let tries=0;tries<50;tries++) {
+    if (service.exitCode!==null) throw new Error('Paper Notes service exited');
+    const ready=await fetch(base+'/p/demo').then(response=>response.ok,()=>false);
+    if (ready) return;
+    await new Promise(resolve=>setTimeout(resolve,40));
+  }
+  throw new Error('Paper Notes service did not become ready');
+}
+
+async function stop() {
+  if (!service || service.exitCode!==null) return;
+  const done=once(service,'exit');
+  service.kill('SIGTERM');
+  await done;
+}
+
+const list=async()=>await (await fetch(base+'/api/doc/demo/notes')).json();
+
+try {
+  cli(['demo']);
+  await start();
+  browser=await chromium.launch(process.env.BROWSER_EXECUTABLE ? {executablePath:process.env.BROWSER_EXECUTABLE} : {});
+  const page=await browser.newPage({viewport:{width:1420,height:1000}});
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  const word=(id,mode='paper')=>page.locator(`[data-paper-view="${mode}"] [data-paper-first="${id}"]`);
+  const rail=page.locator('#discussion');
+  const group=id=>rail.locator(`[data-group="${id}"]`);
+  const cards=id=>group(id).locator('.note-card');
+  const empty=()=>rail.locator('.compact-editor');
+  const noEditor=()=>empty().waitFor({state:'detached'});
+  const expectCount=(locator,count)=>page.waitForFunction(
+    ({selector,count})=>document.querySelectorAll(selector).length===count,
+    {selector:locator,count}, {timeout:8000},
+  );
+
+  async function add(text) {
+    await rail.getByRole('textbox',{name:'新备注或评论'}).fill(text);
+    await rail.getByRole('button',{name:'确定',exact:true}).click();
+    await noEditor();
+  }
+  const toggle=card=>card.locator('.note-toggle');
+  const collapsed=card=>toggle(card).getAttribute('aria-expanded');
+  const clickConfirm=async card=>{
+    page.once('dialog',dialog=>dialog.accept());
+    await card.getByRole('button',{name:'删除',exact:true}).click();
+  };
+
+  await page.goto(base+'/p/demo#demo-s1');
+  await noEditor();
+  await word('demo-s1').click();
+  assert.deepEqual(await empty().getByRole('button').allTextContents(),['取消','确定']);
+  assert.equal(await empty().getByRole('textbox').count(),1);
+  await empty().getByRole('button',{name:'取消'}).click();
+  assert.deepEqual(await list(),[]);
+  await word('demo-s1').click();
+  await add('第一条普通备注');
+  await word('demo-s1').click();
+  assert.equal(await empty().count(),0);
+  assert.equal(await group('demo-s1').evaluate(el=>el.lastElementChild.textContent),'新建');
+  await group('demo-s1').getByRole('button',{name:'新建'}).click();
+  await add('第二条普通备注');
+  await word('demo-s2').click();
+  await add('邻句的备注');
+  assert.equal(await cards('demo-s1').count(),2);
+  assert.equal(await cards('demo-s2').count(),1);
+  assert.equal(await collapsed(cards('demo-s1').first()),'false');
+
+  await toggle(cards('demo-s1').first()).click();
+  assert.equal(await collapsed(cards('demo-s1').first()),'true');
+  const scroll=await page.evaluate(()=>scrollY);
+  await word('demo-s1').hover();
+  assert.equal(await group('demo-s1').locator('.is-hovered').count(),2);
+  assert.equal(await group('demo-s2').locator('.is-hovered').count(),0);
+  assert.equal(await collapsed(cards('demo-s1').first()),'true');
+  assert.equal(await collapsed(cards('demo-s1').last()),'false');
+  await cards('demo-s2').first().hover();
+  assert(await word('demo-s2').evaluate(node=>node.classList.contains('paper-hover')));
+  await page.getByRole('button',{name:'目录'}).hover();
+  assert.equal(await rail.locator('.is-hovered').count(),0);
+  assert.equal(await page.evaluate(()=>scrollY),scroll);
+  await page.getByRole('button',{name:'中文论文'}).click();
+  assert(await word('demo-s1','paper-zh').evaluate(node=>node.classList.contains('paper-has-notes')));
+  await word('demo-s1','paper-zh').hover();
+  assert.equal(await group('demo-s1').locator('.is-hovered').count(),2);
+  assert.equal(await collapsed(cards('demo-s1').first()),'true');
+  checks.push('R1: shared bilingual markers, two related cards hover together, neighbor isolation, no collapse or scroll on hover');
+
+  await page.reload();
+  assert.equal(await collapsed(cards('demo-s1').first()),'false');
+  await toggle(cards('demo-s1').first()).click();
+  await cards('demo-s1').first().getByRole('button',{name:'编辑',exact:true}).click();
+  await rail.getByRole('textbox',{name:'编辑备注'}).fill('原备注加问 @AI 这为什么成立？');
+  await rail.getByRole('button',{name:'确定',exact:true}).click();
+  await noEditor();
+  let pending=cli(['pending']);
+  assert.equal(pending.length,1);
+  assert.equal(pending[0].question,'原备注加问 @AI 这为什么成立？');
+  const first=pending[0];
+  const answer1=cli(['answer',String(first.id)],'第一轮回答使用固定示例数据。');
+  assert.equal(answer1.status,'pending_review');
+  assert.equal(answer1.rounds[0].question,first.question);
+  await cards('demo-s1').first().getByRole('button',{name:'追问',exact:true}).waitFor({timeout:8000});
+  await cards('demo-s1').first().getByRole('button',{name:'追问',exact:true}).click();
+  await rail.getByRole('textbox',{name:'追问'}).fill('@AI 那么边界条件呢？');
+  await rail.getByRole('button',{name:'确定',exact:true}).click();
+  await noEditor();
+  pending=cli(['pending']);
+  assert.equal(pending.length,1);
+  assert.equal(pending[0].history[0].answer,'第一轮回答使用固定示例数据。');
+  assert(pending[0].history[0].reviewed_at);
+  const answer2=cli(['answer',String(pending[0].id)],'第二轮回答说明边界。');
+  await cards('demo-s1').first().getByRole('button',{name:'审阅并保存'}).click();
+  await page.waitForFunction(()=>document.querySelector('.note-card').dataset.status==='reviewed');
+  const settled=(await list()).find(note=>note.id===first.note_id);
+  assert.equal(settled.rounds[1].answer,answer2.rounds[1].answer);
+  assert(settled.rounds.every(round=>round.reviewed_at));
+  await page.screenshot({path:join(evidence,'reviewed-conversation.png')});
+  await stop();
+  await start();
+  await page.reload();
+  assert.equal(await collapsed(cards('demo-s1').first()),'false');
+  assert.deepEqual((await list()).find(note=>note.id===first.note_id),settled);
+  assert.deepEqual(cli(['pending']),[]);
+  checks.push('R3: real CLI queue, two AI rounds, follow-up during review, review saved, history preserved after restart');
+
+  await toggle(cards('demo-s1').first()).click();
+  await clickConfirm(cards('demo-s1').first());
+  await expectCount('[data-group="demo-s1"] .note-card',1);
+  assert(await word('demo-s1','paper-zh').evaluate(node=>node.classList.contains('paper-has-notes')));
+  await toggle(cards('demo-s1').first()).click();
+  await clickConfirm(cards('demo-s1').first());
+  await expectCount('[data-group="demo-s1"] .note-card',0);
+  assert.equal(await word('demo-s1','paper-zh').evaluate(node=>node.classList.contains('paper-has-notes')),false);
+  assert.equal(await cards('demo-s2').count(),1);
+  await word('demo-s3','paper-zh').click();
+  await rail.getByRole('textbox',{name:'新备注或评论'}).fill('服务器未确认前不能出现卡片');
+  let release;
+  const blocked=new Promise(resolve=>{release=resolve;});
+  await page.route('**/api/doc/demo/notes',async route=>{
+    if (route.request().method()!=='POST') {await route.continue();return;}
+    await blocked;
+    await route.fulfill({status:503,contentType:'application/json',body:'{"error":"验收注入的写入失败"}'});
+  });
+  await rail.getByRole('button',{name:'确定',exact:true}).click();
+  assert.equal(await cards('demo-s3').count(),0);
+  assert.equal((await list()).some(note=>note.sentence_id==='demo-s3'),false);
+  release();
+  await rail.getByRole('status').getByText('验收注入的写入失败').waitFor();
+  assert.equal(await rail.getByRole('textbox',{name:'新备注或评论'}).inputValue(),'服务器未确认前不能出现卡片');
+  await page.unroute('**/api/doc/demo/notes');
+  await rail.getByRole('button',{name:'确定',exact:true}).click();
+  await noEditor();
+  assert.equal(await cards('demo-s3').count(),1);
+  await page.screenshot({path:join(evidence,'annotation-sidebar.png')});
+  checks.push('R2: minimal composer, cancel with no persistence, folded controls, save acknowledgement, retry, delete with marker and neighbor checks');
+  const long=demoDocument();
+  const fixture=join(dir,'long.html');
+  const index=join(dir,'long.json');
+  const withSpace=long.markup.replaceAll('<span class="demo-sentence" data-paper-first="demo-s3"', '<span style="display:block;height:900px"></span><span class="demo-sentence" data-paper-first="demo-s3"');
+  await writeFile(fixture,'<main id="paper-reader">'+withSpace+'</main>');
+  await writeFile(index,JSON.stringify({title:long.title,title_zh:long.title_zh,pairs:long.sentences}));
+  cli(['import','long',fixture,index]);
+  for (let n=1;n<=13;n++) {
+    const response=await fetch(base+'/api/doc/long/notes',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({sentence_id:'demo-s1',body:'前一句的示例备注 '+n}),
+    });
+    assert.equal(response.status,201);
+  }
+  const mobile=await browser.newPage({viewport:{width:390,height:600}});
+  await mobile.goto(base+'/p/long#demo-s3');
+  assert(await mobile.evaluate(()=>scrollY>500));
+  await mobile.locator('[data-paper-view="paper"] [data-paper-first="demo-s3"]').click();
+  const mobileEditor=mobile.getByRole('textbox',{name:'新备注或评论'});
+  await mobileEditor.waitFor({state:'visible'});
+  await mobile.waitForFunction(()=>{
+    const box=document.querySelector('.compact-editor').getBoundingClientRect();
+    const rail=document.querySelector('#discussion').getBoundingClientRect();
+    return box.top>=Math.max(62,rail.top)-1 && box.bottom<=Math.min(innerHeight,rail.bottom)+1;
+  },null,{timeout:3000});
+  await mobileEditor.fill('在窄屏正文深处也能直接填写。');
+  await mobile.getByRole('button',{name:'确定',exact:true}).click();
+  await mobile.locator('[data-group="demo-s3"] .note-card').waitFor();
+  await mobile.screenshot({path:join(evidence,'mobile-annotation.png')});
+  checks.push('R4: local process restarted over the same SQLite file; narrow-screen editor is visible inside its scrollable rail after 13 preceding cards; no external model or publication data used');
+  assert.deepEqual(errors,[]);
+  await writeFile(join(evidence,'browser-result.json'),JSON.stringify({status:'passed',checks},null,2)+'\n');
+  console.log(checks.join('\n'));
+} finally {
+  if (browser) await browser.close();
+  await stop();
+  await rm(dir,{recursive:true,force:true});
+}
