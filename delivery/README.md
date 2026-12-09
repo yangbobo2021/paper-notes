@@ -42,3 +42,14 @@ node delivery/browser.mjs
 - 完整脚本同时复验双语标记、悬停、取消选中、保存失败后重试、删除、AI 问答和 SQLite 重启后的持久化。脚本会生成滚动前后和窄屏输入的截图。[浏览器结果](result.json)
 
 实现者和独立评估员在真实 Chrome 分别复跑修复后的脚本，均以 0 退出。HTTP 和 SQLite 的 4 项集成测试通过。[自动测试 CI](https://github.com/yangbobo2021/paper-notes/actions/runs/48249179846)
+
+## 备注展开和问题编辑复验
+
+卡片显示和问题编辑规则见 [规格 #22](https://github.com/yangbobo2021/paper-notes/pull/22)，实现见 [#24](https://github.com/yangbobo2021/paper-notes/pull/24)，集成测试见 [#25](https://github.com/yangbobo2021/paper-notes/pull/25)。
+
+- Chrome 验证长备注折叠时截断，展开后完整正文或提问只出现一次。问答卡片保留状态、时间和已保存的回答。证据截图为 `collapsed-preview.png`、`expanded-question.png` 和 `reviewed-conversation.png`。
+- 真实队列验证首问可以编辑、追问连续改两次只保留最新措辞、已答问题和历史保持原样。其他备注更新时保留正在编辑的草稿，检测到当前问题已获回复时主动关闭编辑框。先审阅再提交已打开的追问也能成功。HTTP 和 SQLite 同时验证过时队列 ID、陈旧版本和跨文档修改的拒绝行为。
+- 旧版运行新增检查时，浏览器复现展开后的预览重复，HTTP 也缺少问题编辑入口。修复后的检查全部通过。[浏览器结果](result.json)
+- 首轮独立复审还发现，已打开的问题编辑器未检测到回复，以及先审阅会导致已打开的追问提交冲突。两条路径都已加入浏览器回归。 [补充规格 #26](https://github.com/yangbobo2021/paper-notes/pull/26) · [边界修复 #27](https://github.com/yangbobo2021/paper-notes/pull/27)
+
+最终版本的 Chrome 交付脚本由实现者和独立评估员分别运行，均以 0 退出，HTTP 和 SQLite 的 4 项集成测试通过。
