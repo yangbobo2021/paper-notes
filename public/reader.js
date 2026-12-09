@@ -3,6 +3,7 @@ const reader = document.querySelector('#paper-reader');
 const rail = document.querySelector('#discussion');
 const list = document.querySelector('#discussion-list');
 const notice = document.querySelector('#notice');
+const clearButton = document.querySelector('#clear-selection');
 const toc = document.querySelector('#app-toc');
 const languageButtons = [...document.querySelectorAll('[data-mode]')];
 const views = new Map([...reader.querySelectorAll('[data-paper-view]')].map(view => [
@@ -13,6 +14,7 @@ const views = new Map([...reader.querySelectorAll('[data-paper-view]')].map(view
   },
 ]));
 const opened = new Set();
+const parkedDrafts = new Map();
 const state = { notes:[], selected:null, hovered:null, composer:null, editor:null, followup:null, busy:false };
 const statusNames = {ordinary:'备注',pending_answer:'待回答',pending_review:'待审阅',reviewed:'已审阅'};
 const base = '/api/doc/' + encodeURIComponent(doc.slug) + '/notes';
@@ -127,14 +129,34 @@ function newForm() {
     ()=>mutate('POST',base,{sentence_id:draft.sentence,body:draft.body},()=>{
       if (state.composer === draft) state.composer=null;
     }),
-    ()=>{state.composer=null;render();});
+    ()=>deselectSentence(false));
 }
 
 function startNew(id) {
   if (state.busy) return;
   state.selected=id;
-  state.composer={sentence:id,body:''};
+  state.composer={sentence:id,body:parkedDrafts.get(id) || ''};
+  parkedDrafts.delete(id);
   render({focusComposer:true});
+}
+
+function closeComposer(preserveDraft) {
+  const draft=state.composer;
+  if (preserveDraft && draft?.body) parkedDrafts.set(draft.sentence,draft.body);
+  state.composer=null;
+}
+
+function deselectSentence(preserveDraft = true) {
+  const id=state.selected;
+  if (!id || state.busy) return;
+  const returnFocus=rail.contains(document.activeElement);
+  closeComposer(preserveDraft);
+  state.selected=null;
+  state.hovered=null;
+  if (location.hash === '#' + id) history.replaceState(null,'',location.pathname+location.search);
+  showNotice('');
+  render();
+  if (returnFocus) views.get(mode()).words.get(id)?.find(word=>word.hasAttribute('data-paper-first'))?.focus({preventScroll:true});
 }
 
 function card(note) {
@@ -264,6 +286,8 @@ function render({focusComposer=false,scrollToSelected=false}={}) {
   }
   rail.hidden=!sections.length && notice.hidden;
   document.querySelector('#note-count').textContent=state.notes.length ? state.notes.length+' 条' : '';
+  clearButton.hidden=!state.selected;
+  clearButton.disabled=state.busy;
   list.replaceChildren(...sections);
   decorate();
   if (scrollToSelected) {
@@ -288,8 +312,12 @@ function locate(id) {
 
 function selectSentence(id) {
   if (state.busy) return;
+  if (id===state.selected) {
+    deselectSentence();
+    return;
+  }
+  closeComposer(true);
   state.selected=id;
-  state.composer=null;
   history.replaceState(null,'','#'+id);
   if (!marked.has(id)) startNew(id);
   else render({scrollToSelected:true});
@@ -313,6 +341,13 @@ for (const {view} of views.values()) {
   view.addEventListener('pointerleave',()=>{state.hovered=null;decorate();});
   view.querySelector('[data-paper-page-choice]')?.addEventListener('change',event=>locate(event.target.value));
 }
+
+clearButton.addEventListener('click',()=>deselectSentence());
+document.addEventListener('keydown',event=>{
+  if (event.key!=='Escape' || event.defaultPrevented || !state.selected || state.busy) return;
+  event.preventDefault();
+  deselectSentence();
+});
 
 list.addEventListener('pointerover',event=>{state.hovered=event.target.closest('.note-card')?.dataset.sentence;decorate();});
 list.addEventListener('pointerleave',()=>{state.hovered=null;decorate();});
