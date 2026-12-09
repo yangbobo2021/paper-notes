@@ -1,0 +1,9 @@
+.data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+node_modules/
+test-results/
+playwright-report/
+.acceptance/
+.acceptance-local/
