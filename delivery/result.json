@@ -1,7 +1,7 @@
 {
   "status": "passed",
   "checks": [
-    "R1: shared bilingual markers, two related cards hover together, neighbor isolation, no collapse or scroll on hover",
+    "R1: bilingual markers, both related cards, hover does not alter open state or position; Escape, repeated click and the sidebar button clear selection without altering saved notes or card expansion, including after the last note is deleted",
     "R3: real CLI queue, two AI rounds, follow-up during review, review saved, history preserved after restart",
     "R2: minimal composer, cancel with no persistence, folded controls, save acknowledgement, retry, delete with marker and neighbor checks",
     "R4: local process restarted over the same SQLite file; narrow-screen editor is visible inside its scrollable rail after 13 preceding cards; no external model or publication data used"
