@@ -269,7 +269,15 @@ function render({focusComposer=false,scrollToSelected=false}={}) {
   if (scrollToSelected) {
     list.querySelector(`[data-group="${state.selected}"]`)?.scrollIntoView({block:'nearest',inline:'nearest'});
   }
-  if (focusComposer) list.querySelector('[aria-label="新备注或评论"]')?.focus({preventScroll:true});
+  if (focusComposer) {
+    const input=list.querySelector('[aria-label="新备注或评论"]');
+    if (input && getComputedStyle(rail).position === 'static') {
+      rail.scrollIntoView({block:'start',inline:'nearest'});
+    } else {
+      input?.closest('form').scrollIntoView({block:'nearest',inline:'nearest'});
+    }
+    input?.focus({preventScroll:true});
+  }
 }
 
 function locate(id) {

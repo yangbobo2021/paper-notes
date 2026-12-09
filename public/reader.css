@@ -72,7 +72,7 @@ html[data-language=paper-zh] #paper-reader [data-paper-view=paper-zh] { display:
 @media(max-width:900px) {
   .app-shell,.app-shell:has(>#app-toc:not([hidden])) { --toc:0px;grid-template-columns:minmax(0,1fr);grid-template-areas:"toc" "rail" "paper"; }
   #app-toc { position:static; }
-  #discussion { position:static;height:auto;max-height:55vh;border-left:0;border-bottom:1px solid var(--app-edge); }
+  #discussion { position:static;scroll-margin-top:95px;height:auto;max-height:55vh;border-left:0;border-bottom:1px solid var(--app-edge); }
 }
 @media(max-width:550px) {
   .app-toolbar { flex-wrap:wrap; }
