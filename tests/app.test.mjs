@@ -49,6 +49,24 @@ test('running server isolates same sentence ID by document and guards stale upda
   const [, neighbor] = await request('POST','/api/doc/one/notes',{sentence_id:'demo-s2',body:'Another sentence'});
   assert.equal((await request('DELETE','/api/doc/one/notes/'+updated.id,{version:updated.version}))[0],200);
   assert.deepEqual((await request('GET','/api/doc/one/notes'))[1].map(n=>n.id),[peer.id,neighbor.id]);
+
+  const [,asked]=await request('POST','/api/doc/one/notes',{sentence_id:'demo-s1',body:'@AI Initial question'});
+  const questionPath='/api/doc/one/notes/'+asked.id+'/question';
+  const edit={version:asked.version,round_id:asked.rounds[0].id,body:'@AI Updated question'};
+  assert.equal((await request('PATCH',questionPath.replace('/one/','/two/'),edit))[0],404);
+  assert.equal((await request('PATCH',questionPath,{...edit,body:'Missing mention'}))[0],400);
+  const [editedStatus,replaced]=await request('PATCH',questionPath,edit);
+  assert.equal(editedStatus,200);
+  assert.equal(replaced.body,edit.body);
+  assert.equal(replaced.rounds[0].question,edit.body);
+  assert(replaced.updated_at>asked.updated_at);
+  assert.equal((await request('PATCH',questionPath,edit))[0],409);
+  assert.throws(()=>db.answer(edit.round_id,'An obsolete answer'),{status:404});
+  const answered=db.answer(replaced.rounds[0].id,'Current answer');
+  const rewrite={version:answered.version,round_id:answered.rounds[0].id,body:'@AI Rewrite history'};
+  assert.equal((await request('PATCH',questionPath,rewrite))[0],409);
+  assert.equal((await request('PATCH',questionPath.replace('/question',''),rewrite))[0],409);
+  assert.deepEqual(db.getNote('one',asked.id),answered);
 });
 
 test('SQLite persists AI questions, prevents duplicate answers, and keeps review history', async t => {
@@ -69,10 +87,20 @@ test('SQLite persists AI questions, prevents duplicate answers, and keeps review
   assert.equal(continued.rounds[0].answer,'First answer');
   assert(continued.rounds[0].reviewed_at);
   assert.throws(()=>db.followUp('one',asked.id,continued.version,'@AI Another one'),{status:409});
-  const answered = db.answer(continued.rounds[1].id,'Second answer');
+  const firstEdit = db.editQuestion('one',asked.id,continued.version,continued.rounds[1].id,'@AI Clarify the boundary');
+  assert(firstEdit.updated_at>continued.updated_at);
+  assert.throws(()=>db.editQuestion('one',asked.id,firstEdit.version,firstEdit.rounds[0].id,'@AI Change the first round'),{status:409});
+  const nextEdit = db.editQuestion('one',asked.id,firstEdit.version,firstEdit.rounds[1].id,'@AI What is the exact boundary?');
+  assert.deepEqual(db.editQuestion('one',asked.id,nextEdit.version,nextEdit.rounds[1].id,nextEdit.rounds[1].question),nextEdit);
+  assert.deepEqual(nextEdit.rounds[0],continued.rounds[0]);
+  assert.deepEqual(db.pending().filter(row=>row.note_id===asked.id).map(row=>row.question),['@AI What is the exact boundary?']);
+  assert.throws(()=>db.answer(continued.rounds[1].id,'Obsolete answer'),{status:404});
+  assert.throws(()=>db.answer(firstEdit.rounds[1].id,'Another obsolete answer'),{status:404});
+  const answered = db.answer(nextEdit.rounds[1].id,'Second answer');
   const reviewed = db.review('one',asked.id,answered.version);
   assert(reviewed.updated_at > answered.updated_at);
   assert.equal(reviewed.status,'reviewed');
+  assert.throws(()=>db.editQuestion('one',asked.id,reviewed.version,reviewed.rounds[1].id,'@AI Too late'),{status:409});
   assert.equal(db.pending().length,1);
   db.close();
   const reopened = new Store(path);
@@ -98,10 +126,11 @@ test('the first mixed-case mention captures a question and deleting its note als
   const asked=db.editNote('one',plain.id,plain.version,'@aI Why did this change?');
   assert(asked.updated_at>plain.updated_at);
   assert.equal(asked.status,'pending_answer');
-  assert.equal(asked.rounds.length,1);
+  const edited=db.editQuestion('one',plain.id,asked.version,asked.rounds[0].id,'Edited commentary @AI');
+  assert.equal(edited.rounds.length,1);
   assert.equal(db.pending().length,1);
-  assert.equal(db.pending()[0].question,asked.body);
-  const answer=db.answer(asked.rounds[0].id,'An answer');
+  assert.equal(db.pending()[0].question,edited.body);
+  const answer=db.answer(edited.rounds[0].id,'An answer');
   const neighboring=db.createNote('one','demo-s1','Keep this one');
   db.deleteNote('one',plain.id,answer.version);
   assert.deepEqual(db.notes('one').map(n=>n.id),[neighboring.id]);
