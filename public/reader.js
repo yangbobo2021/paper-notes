@@ -46,13 +46,27 @@ function node(tag, options={}) {
 }
 
 function indexMargins(view,anchors) {
-  let pages=[...view.querySelectorAll('.paper-page')];
-  if (!pages.length || [...anchors.values()].some(anchor=>!anchor.closest('.paper-page'))) {
-    // Earlier imports can have sentence anchors without printed page wrappers.
+  const pages=[...view.querySelectorAll('.paper-page')];
+  // Imported views may also contain anchored prose between or outside printed pages.
+  const unpaginated=new Set();
+  for (const anchor of anchors.values()) {
+    if (anchor.closest('.paper-page')) continue;
+    let block=anchor;
+    while (block!==view && !block.parentElement.querySelector('.paper-page')) {
+      block=block.parentElement;
+    }
+    unpaginated.add(block);
+  }
+  for (const block of unpaginated) {
     const content=node('div',{className:'reader-content'});
-    content.append(...view.childNodes);
-    view.append(content);
-    pages=[content];
+    if (block===view) {
+      content.append(...view.childNodes);
+      view.append(content);
+    } else {
+      block.before(content);
+      content.append(block);
+    }
+    pages.push(content);
   }
   return new Map(pages.map(page=>{
     const sheet=node('div',{className:'reader-sheet'});
