@@ -2,6 +2,8 @@ const doc = JSON.parse(document.querySelector('#document-meta').textContent);
 const reader = document.querySelector('#paper-reader');
 const notice = document.querySelector('#notice');
 const toc = document.querySelector('#app-toc');
+const tocButton = document.querySelector('#toggle-toc');
+const tocDisclosure = toc.parentElement;
 const languageButtons = [...document.querySelectorAll('[data-mode]')];
 const views = new Map([...reader.querySelectorAll('[data-paper-view]')].map(view => {
   const words=indexWords(view);
@@ -478,13 +480,17 @@ for (const {view} of views.values()) {
     decorate();
   });
   view.addEventListener('pointerleave',()=>{state.hovered=null;decorate();});
-  view.querySelector('[data-paper-page-choice]')?.addEventListener('change',event=>locate(event.target.value));
 }
 
 document.addEventListener('keydown',event=>{
-  if (event.key!=='Escape' || event.defaultPrevented || !state.selected || state.busy) return;
-  event.preventDefault();
-  deselectSentence();
+  if (event.key!=='Escape' || event.defaultPrevented) return;
+  if (!toc.hidden) {
+    event.preventDefault();
+    setToc(false);
+  } else if (state.selected && !state.busy) {
+    event.preventDefault();
+    deselectSentence();
+  }
 });
 
 function setMode(key) {
@@ -502,12 +508,21 @@ for (const button of languageButtons) button.addEventListener('click',()=>{
   locate(id);
 });
 
-document.querySelector('#toggle-toc').addEventListener('click',event=>{
-  toc.hidden=!toc.hidden;
-  event.currentTarget.setAttribute('aria-expanded',String(!toc.hidden));
+function setToc(open) {
+  if (!open && toc.contains(document.activeElement)) tocButton.focus({preventScroll:true});
+  toc.hidden=!open;
+  tocButton.setAttribute('aria-expanded',String(open));
+}
+
+tocButton.addEventListener('click',()=>setToc(toc.hidden));
+toc.addEventListener('pointerleave',()=>setToc(false));
+tocDisclosure.addEventListener('pointerleave',()=>setToc(false));
+tocDisclosure.addEventListener('focusout',event=>{
+  if (!tocDisclosure.contains(event.relatedTarget)) setToc(false);
 });
 document.addEventListener('click',event=>{
   const link=event.target.closest('a[href^="#"]');
+  if (!toc.hidden && (link || !tocDisclosure.contains(event.target))) setToc(false);
   if (!link) return;
   event.preventDefault();
   history.replaceState(null,'',link.hash);
