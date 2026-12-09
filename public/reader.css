@@ -14,26 +14,39 @@ button,textarea { font:inherit; }
 button { cursor:pointer; }
 button:disabled { cursor:wait;opacity:.55; }
 button:focus-visible, textarea:focus-visible,a:focus-visible { outline:2px solid var(--app-accent);outline-offset:2px; }
-.app-toolbar { position:sticky;top:0;z-index:5;background:var(--app-paper);border-bottom:1px solid var(--app-edge);display:flex;justify-content:space-between;align-items:center;gap:.5rem;min-height:62px;padding:.6rem 1.25rem; }
-.app-identity,.app-language { display:flex;gap:.45rem;align-items:center; }
-.app-toolbar button,.note-actions button,.editor-buttons button,.new-note,.clear-selection { padding:.25rem .6rem;border:1px solid var(--app-edge);border-radius:5px;background:var(--app-surface);color:var(--app-ink); }
+.reader-controls { position:fixed;inset-block-start:50%;inset-inline-start:.65rem;z-index:10;transform:translateY(-50%); }
+.reader-controls button {
+  display:grid;place-items:center;width:2.4rem;height:2.4rem;padding:0;
+  border:1px solid var(--app-edge);border-radius:7px;background:var(--app-surface);
+  color:var(--app-ink);font-size:.76rem;font-weight:650;
+}
+.reader-controls button:hover,#toggle-toc[aria-expanded=true] { background:var(--app-quiet); }
+#toggle-toc svg { width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round; }
+.app-language { position:absolute;inset-block-start:calc(100% + .5rem);display:grid;gap:.25rem; }
+.note-actions button,.editor-buttons button,.new-note,.clear-selection { padding:.25rem .6rem;border:1px solid var(--app-edge);border-radius:5px;background:var(--app-surface);color:var(--app-ink); }
 .app-language button[aria-pressed=true], button.primary { background:var(--app-accent);border-color:var(--app-accent);color:#fff; }
-.app-shell { --toc:0px;display:grid;grid-template-columns:var(--toc) minmax(0,1fr);grid-template-areas:"toc paper";max-width:1600px;margin:auto; }
-.app-shell:has(>#app-toc:not([hidden])) { --toc:185px; }
-#app-toc { grid-area:toc;position:sticky;top:62px;align-self:start;max-height:calc(100dvh - 62px);overflow:auto;padding:.8rem; }
+.app-shell { max-width:1600px;margin-inline:auto; }
+#app-toc {
+  position:absolute;inset-block-start:50%;inset-inline-start:100%;transform:translateY(-50%);
+  width:17rem;max-height:calc(100dvh - 2rem);overflow:auto;padding:.55rem;
+  border:1px solid var(--app-edge);border-radius:8px;background:rgb(255 254 250 / .89);
+  backdrop-filter:blur(10px);box-shadow:0 6px 22px #20312b26;
+}
 #app-toc ul { list-style:none;padding:0;margin:0; }
-#app-toc a { display:block;padding:.3rem .45rem;color:var(--app-accent);text-decoration:none;font-size:.86rem; }
-#paper-reader { grid-area:paper;min-width:0;container-type:inline-size; }
+#app-toc a { display:block;padding:.28rem .5rem;border-radius:4px;color:var(--app-ink);text-decoration:none;font-size:.85rem; }
+#app-toc a:hover { background:var(--app-quiet); }
+#paper-reader { min-width:0;container-type:inline-size; }
+#paper-reader .paper-tools { display:none; }
 #paper-reader [data-paper-view] { display:none;max-width:100%; }
 html[data-language=paper] #paper-reader [data-paper-view=paper],
 html[data-language=paper-zh] #paper-reader [data-paper-view=paper-zh] { display:block; }
-.paper-page,[data-paper-first],[data-paper-target] { scroll-margin-top:78px; }
+.paper-page,[data-paper-first],[data-paper-target] { scroll-margin-top:1rem; }
 .reader-sheet { width:100%;max-width:816px;margin:0 auto 1rem; }
 .reader-sheet > .paper-page { width:100%;min-width:0;margin:0; }
 .page-comments { min-width:0;overflow-anchor:none; }
 .page-comments:not(:empty) { margin:.75rem 0 0; }
 .comments-tail { display:none; }
-.note-group { display:flow-root;scroll-margin-top:100px; }
+.note-group { display:flow-root;scroll-margin-top:1rem; }
 .note-group + .note-group { margin-top:.5rem; }
 .clear-selection { font-size:.78rem;margin:.25rem .25rem 0 0; }
 .new-note + .clear-selection { margin-left:.35rem; }
@@ -58,7 +71,7 @@ html[data-language=paper-zh] #paper-reader [data-paper-view=paper-zh] { display:
 .paper-selected { background:#d9e9d9; }
 .paper-hover { background:#c1e0d4; }
 #notice { color:var(--app-muted);font-size:.8rem; }
-#paper-reader > #notice { position:sticky;top:62px;z-index:4;margin:0;padding:.5rem 1rem;background:var(--app-surface); }
+#paper-reader > #notice { position:sticky;top:0;z-index:4;margin:0;padding:.5rem 1rem;background:var(--app-surface); }
 #notice.error { color:#9b342e; }
 .note-card { border:1px solid var(--app-edge);border-radius:6px;margin:0 0 .35rem;overflow:hidden;background:white; }
 .note-card.is-related { border-color:#83a48e; }
@@ -91,23 +104,18 @@ html[data-language=paper-zh] #paper-reader [data-paper-view=paper-zh] { display:
 .round:first-child { margin-top:0;padding-top:0;border-top:0; }
 .round h3 { margin:.23rem 0;font-size:.79rem;color:var(--app-accent); }
 .review-time { font-size:.73rem;color:var(--app-muted); }
-.compact-editor { margin:.35rem 0;scroll-margin-top:100px; }
+.compact-editor { margin:.35rem 0;scroll-margin-top:1rem; }
 .compact-editor textarea { display:block;min-height:3.5rem;resize:vertical;width:100%;padding:.35rem .45rem;border:1px solid #88a697;border-radius:5px;color:var(--app-ink);background:#fff; }
 .new-note { font-size:.83rem; }
 .demo-stage { background:#e8e8e3;padding:1rem; }
 .demo-page { max-width:810px;min-height:850px;margin:auto;padding:4rem 3rem;background:white;color:#111;font-family:Georgia,"Songti SC",serif; }
 .demo-page h1 { text-align:center;line-height:1.25; }
 .demo-columns { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.5rem; }
-@media(max-width:900px) {
-  .app-shell,.app-shell:has(>#app-toc:not([hidden])) { --toc:0px;grid-template-columns:minmax(0,1fr);grid-template-areas:"toc" "paper"; }
-  #app-toc { position:static; }
-}
 @media(max-width:550px) {
-  .app-toolbar { flex-wrap:wrap; }
   .demo-page { padding:2rem 1rem; }
   .demo-columns { gap:1rem; }
 }
 @media print {
   .has-comments .reader-sheet { display:block;max-width:none; }
-  .page-comments,.comments-tail { display:none; }
+  .reader-controls,.page-comments,.comments-tail { display:none; }
 }

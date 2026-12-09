@@ -22,10 +22,13 @@ function page(doc) {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escape(doc.title_zh)} · Paper Notes</title>
 <style>${doc.styles}</style><link rel="stylesheet" href="/assets/reader.css"><script type="module" src="/assets/reader.js"></script></head>
-<body><header class="app-toolbar"><div class="app-identity"><strong>Paper Notes</strong><button type="button" id="toggle-toc" aria-controls="app-toc" aria-expanded="false">目录</button></div>
-<div class="app-language" role="group" aria-label="论文视图"><button type="button" data-mode="paper" aria-pressed="true">英文论文</button>
-<button type="button" data-mode="paper-zh" aria-pressed="false">中文论文</button></div></header>
-<div class="app-shell"><nav id="app-toc" aria-label="目录" hidden><ul>${toc}</ul></nav>
+<body><div class="reader-controls" role="group" aria-label="论文导航">
+<div class="toc-disclosure"><button type="button" id="toggle-toc" aria-controls="app-toc" aria-expanded="false" aria-label="目录" title="目录">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/></svg></button>
+<nav id="app-toc" aria-label="目录" hidden><ul>${toc}</ul></nav></div>
+<div class="app-language" role="group" aria-label="论文视图"><button type="button" data-mode="paper" aria-pressed="true" aria-label="英文论文" title="英文论文">EN</button>
+<button type="button" data-mode="paper-zh" aria-pressed="false" aria-label="中文论文" title="中文论文">中</button></div></div>
+<div class="app-shell">
 <main id="paper-reader" aria-label="论文"><p id="notice" role="status" hidden></p>${doc.markup}</main></div>
 <script type="application/json" id="document-meta">${meta}</script></body></html>`;
 }
