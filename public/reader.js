@@ -273,9 +273,8 @@ function render({focusComposer=false,scrollToSelected=false}={}) {
     const input=list.querySelector('[aria-label="新备注或评论"]');
     if (input && getComputedStyle(rail).position === 'static') {
       rail.scrollIntoView({block:'start',inline:'nearest'});
-    } else {
-      input?.closest('form').scrollIntoView({block:'nearest',inline:'nearest'});
     }
+    input?.closest('form').scrollIntoView({block:'nearest',inline:'nearest'});
     input?.focus({preventScroll:true});
   }
 }
