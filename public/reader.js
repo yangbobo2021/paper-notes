@@ -272,7 +272,7 @@ function render({focusComposer=false,scrollToSelected=false}={}) {
     if (!grouped.has(note.sentence_id)) grouped.set(note.sentence_id,[]);
     grouped.get(note.sentence_id).push(note);
   }
-  if (state.composer && !grouped.has(state.composer.sentence)) grouped.set(state.composer.sentence,[]);
+  if (state.selected && !grouped.has(state.selected)) grouped.set(state.selected,[]);
   const sections=[];
   for (const id of doc.sentences) {
     const notes=grouped.get(id);
@@ -281,7 +281,7 @@ function render({focusComposer=false,scrollToSelected=false}={}) {
     group.dataset.group=id;
     for (const note of notes) group.append(card(note));
     if (state.composer?.sentence===id) group.append(newForm());
-    else if (id===state.selected && notes.length) group.append(button('新建',()=>startNew(id),'new-note'));
+    else if (id===state.selected) group.append(button('新建',()=>startNew(id),'new-note'));
     sections.push(group);
   }
   rail.hidden=!sections.length && notice.hidden;
