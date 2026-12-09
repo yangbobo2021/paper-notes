@@ -137,13 +137,22 @@ async function request(method, path, data) {
   return result;
 }
 
-async function refresh() {
+async function refresh({background=false}={}) {
+  const originalEditor=state.editor;
   const incoming=await request('GET',base);
+  const draft=state.editor;
+  if (background && (state.busy || draft!==originalEditor)) return;
+  const round=draft?.roundId && incoming.find(note=>note.id===draft.noteId)?.rounds
+    .find(round=>round.id===draft.roundId);
+  const staleQuestion=draft?.roundId && (!round || round.answer!==null);
+  if (background && !staleQuestion && (state.composer || draft || state.followup)) return;
   if (JSON.stringify(incoming) === JSON.stringify(state.notes)) return;
   state.notes=incoming;
-  const draft=state.editor;
-  if (draft?.roundId && !incoming.find(note=>note.id===draft.noteId)?.rounds
-    .some(round=>round.id===draft.roundId && round.answer===null)) state.editor=null;
+  if (staleQuestion) {
+    state.editor=null;
+    if (background)
+      showNotice(round ? '这条提问已收到回复，未保存的修改已关闭。' : '这条提问已更新，未保存的修改已关闭。');
+  }
   render();
 }
 
@@ -153,8 +162,8 @@ async function mutate(method, path, data, after) {
   showNotice('');
   render();
   try {
-    await request(method,path,data);
-    after();
+    const saved=await request(method,path,data);
+    after(saved);
     await refresh();
   } catch (error) {
     if (error.cause===409) await refresh().catch(()=>{});
@@ -298,7 +307,9 @@ function card(note) {
   }
   if (note.status==='pending_review' || note.status==='reviewed') {
     if (note.status==='pending_review') {
-      actions.append(button('审阅并保存',()=>mutate('POST',path+'/review',{version:note.version},()=>{}),'primary'));
+      actions.append(button('审阅并保存',()=>mutate('POST',path+'/review',{version:note.version},saved=>{
+        if (state.followup?.noteId===note.id) state.followup.version=saved.version;
+      }),'primary'));
     }
     if (state.followup?.noteId!==note.id)
       actions.append(button('追问',()=>{state.followup={noteId:note.id,version:note.version,body:'@AI '};render();}));
@@ -483,6 +494,7 @@ setMode(fragment.startsWith('zh-paper-page-') ? 'paper-zh'
 await refresh().catch(error=>{showNotice(error.message,true);render();});
 if (fragment) locate(fragment);
 setInterval(()=>{
-  if (!document.hidden && !state.busy && !state.composer && !state.editor && !state.followup)
-    refresh().catch(error=>{showNotice(error.message,true);render();});
+  if (!document.hidden && !state.busy &&
+    (state.editor?.roundId || (!state.composer && !state.editor && !state.followup)))
+    refresh({background:true}).catch(error=>{showNotice(error.message,true);});
 },3000);
