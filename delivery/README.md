@@ -25,3 +25,9 @@ node delivery/browser.mjs
 独立评估最初复现窄屏深链接后表单位于视口之外，以及多卡片时表单被栏内滚动裁切，修复分别在 [#6](https://github.com/yangbobo2021/paper-notes/pull/6) 和 [#7](https://github.com/yangbobo2021/paper-notes/pull/7) 合并。最终浏览器脚本由实现者和独立评估员分别运行，均以 0 退出。[浏览器结果](result.json) · [自动测试 CI](https://github.com/yangbobo2021/paper-notes/actions/runs/48242167944)
 
 队列演练通过本地 CLI 提交固定回答。模型供应商及自动运行时机由后续集成确定。公开证据使用原创示例。
+
+## 取消选中复验
+
+新增规格 R1.6 的验证版本为 [b29795e](https://github.com/yangbobo2021/paper-notes/commit/b29795e314aad075cf51bbf4c92df452978b66b4)。查看[逐条规格覆盖表](coverage.md)。
+
+实现者和独立评估员均在真实 Chrome 复跑完整脚本。先观察到缺少 Esc 入口，以及删除唯一备注后侧栏入口消失；修复后均通过。脚本检验三个取消路径、恢复带句子锚点的刷新、保留备注与卡片展开、保持待回答队列，以及保留或明确丢弃未提交草稿。
