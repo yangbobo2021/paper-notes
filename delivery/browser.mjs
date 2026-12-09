@@ -105,8 +105,19 @@ try {
   assert.deepEqual(await list(),[]);
   await word('demo-s1').click();
   await add('测试删除唯一备注');
-  await toggle(cards('demo-s1').first()).click();
-  await clickConfirm(cards('demo-s1').first());
+  const onlyNote=cards('demo-s1').first();
+  const remove=onlyNote.getByRole('button',{name:'删除',exact:true});
+  assert.equal(await collapsed(onlyNote),'false');
+  assert(await remove.evaluate(el=>el.parentElement.classList.contains('note-heading')
+    && el.previousElementSibling.matches('.note-toggle') && el.textContent===''
+    && el.querySelector('svg[aria-hidden=true]')));
+  page.once('dialog',dialog=>dialog.dismiss());
+  await remove.focus();
+  await remove.press('Enter');
+  assert.equal(await onlyNote.count(),1);
+  assert.equal(await collapsed(onlyNote),'false');
+  assert.equal((await list()).length,1);
+  await clickConfirm(onlyNote);
   await expectCount('[data-group="demo-s1"] .note-card',0);
   assert.deepEqual(await list(),[]);
   assert(await word('demo-s1').evaluate(e=>e.classList.contains('paper-selected')));
@@ -223,7 +234,13 @@ try {
   assert.equal(await reader.locator('.is-related, .new-note').count(),0);
   assert.equal(await collapsed(cards('demo-s1').first()),'false');
   await toggle(cards('demo-s1').first()).click();
-  await cards('demo-s1').first().getByRole('button',{name:'编辑',exact:true}).click();
+  const editNote=cards('demo-s1').first().getByRole('button',{name:'编辑',exact:true});
+  assert(await editNote.evaluate(el=>el.parentElement.matches('.note-body') && el.textContent===''
+    && el.querySelector('svg[aria-hidden=true]')));
+  await page.screenshot({path:join(evidence,'note-edit-icons.png')});
+  await editNote.focus();
+  await editNote.press('Enter');
+  assert(await reader.getByRole('textbox',{name:'编辑备注'}).evaluate(el=>document.activeElement===el));
   await reader.getByRole('textbox',{name:'编辑备注'}).fill('原备注加问 @AI 这为什么成立？');
   await reader.getByRole('button',{name:'确定',exact:true}).click();
   await noEditor();
@@ -245,7 +262,9 @@ try {
   assert.equal(await pendingCard.locator('.note-preview').count(),0);
   assert.equal(await pendingCard.getByText(pending[0].question,{exact:true}).count(),1);
   assert.equal(await pendingCard.getByText('原始问题',{exact:true}).count(),0);
-  await pendingCard.getByRole('button',{name:'编辑问题',exact:true}).click();
+  const editQuestion=pendingCard.getByRole('button',{name:'编辑问题',exact:true});
+  assert(await editQuestion.evaluate(el=>el.parentElement.matches('.round-text')));
+  await editQuestion.click();
   const firstQuestion='@AI 首问修改后，这为什么成立？';
   await pendingCard.getByRole('textbox',{name:'编辑问题'}).fill(firstQuestion);
   await pendingCard.getByRole('button',{name:'确定',exact:true}).click();
@@ -269,7 +288,10 @@ try {
   assert(pending[0].history[0].reviewed_at);
   const answeredFirst=pending[0].history[0];
   for (const revised of ['@AI 边界具体在哪里？','@AI 边界条件如何检验？']) {
-    await pendingCard.getByRole('button',{name:'编辑追问',exact:true}).click();
+    const editFollowup=pendingCard.getByRole('button',{name:'编辑追问',exact:true});
+    assert(await editFollowup.evaluate(el=>el.parentElement.matches('.round-text')
+      && el.closest('.round')===[...el.closest('.note-details').querySelectorAll('.round')].at(-1)));
+    await editFollowup.click();
     await pendingCard.getByRole('textbox',{name:'编辑追问'}).fill(revised);
     await pendingCard.getByRole('button',{name:'确定',exact:true}).click();
     await noEditor();
@@ -396,7 +418,7 @@ try {
     return paper.matches('.paper-page') && anchor
       && Math.abs(el.getBoundingClientRect().top-anchor.getBoundingClientRect().top)<2;
   }),'an unpaginated anchor must not detach other comments from their printed page');
-  const mobile=await browser.newPage({viewport:{width:390,height:600}});
+  const mobile=await browser.newPage({viewport:{width:390,height:600},hasTouch:true});
   await mobile.goto(base+'/p/long#demo-s3');
   assert(await mobile.evaluate(()=>scrollY>500));
   await mobile.locator('[data-paper-view="paper"] [data-paper-first="demo-s3"]').click();
@@ -420,8 +442,14 @@ try {
   await mobile.screenshot({path:join(evidence,'mobile-composer.png')});
   await mobileEditor.fill('在窄屏正文深处也能直接填写。');
   await mobile.getByRole('button',{name:'确定',exact:true}).click();
-  await mobile.locator('[data-group="demo-s3"] .note-card').waitFor();
+  const mobileCard=mobile.locator('[data-group="demo-s3"] .note-card');
+  await mobileCard.waitFor();
   await mobile.screenshot({path:join(evidence,'mobile-annotation.png')});
+  await toggle(mobileCard).tap();
+  await mobileCard.getByRole('button',{name:'编辑',exact:true}).tap();
+  assert.equal(await mobileCard.getByRole('textbox',{name:'编辑备注'}).inputValue(),'在窄屏正文深处也能直接填写。');
+  await mobileCard.getByRole('button',{name:'取消',exact:true}).tap();
+  checks.push('R2.3: separate icon buttons provide keyboard and touch access; deletion stays in the header with confirmation and editing is adjacent to the editable item');
   await mobile.locator('[data-paper-view="paper"] [data-paper-first="demo-s5"]').click();
   assert(await mobileEditor.evaluate(input=>{
     const prose=input.closest('.page-comments').previousElementSibling;
