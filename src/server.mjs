@@ -64,7 +64,7 @@ export function createServer(store) {
         const reader = /^\/p\/([a-z0-9-]+)$/.exec(path);
         if (reader) return send(res,200,page(store.document(reader[1])),'text/html');
       }
-      const api = /^\/api\/doc\/([a-z0-9-]+)\/notes(?:\/(\d+)(?:\/(review|followup))?)?$/.exec(path);
+      const api = /^\/api\/doc\/([a-z0-9-]+)\/notes(?:\/(\d+)(?:\/(review|followup|question))?)?$/.exec(path);
       if (!api) throw new AppError(404,'找不到页面。');
       const [,slug,rawId,action] = api;
       const id = Number(rawId);
@@ -74,6 +74,7 @@ export function createServer(store) {
       if (req.method==='POST' && !rawId) return send(res,201,store.createNote(slug,input.sentence_id,input.body));
       if (!Number.isSafeInteger(id) || id<=0) throw new AppError(404,'找不到备注。');
       if (req.method==='PATCH' && !action) return send(res,200,store.editNote(slug,id,input.version,input.body));
+      if (req.method==='PATCH' && action==='question') return send(res,200,store.editQuestion(slug,id,input.version,input.round_id,input.body));
       if (req.method==='DELETE' && !action) return send(res,200,store.deleteNote(slug,id,input.version));
       if (req.method==='POST' && action==='review') return send(res,200,store.review(slug,id,input.version));
       if (req.method==='POST' && action==='followup') return send(res,200,store.followUp(slug,id,input.version,input.body));
