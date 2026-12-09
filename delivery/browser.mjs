@@ -301,11 +301,14 @@ try {
   const long=demoDocument();
   const fixture=join(dir,'long.html');
   const index=join(dir,'long.json');
-  long.sentences.push({id:'demo-s4',en:'Another page.',zh:'另一页。'});
-  const twoPages=long.markup
+  long.sentences.push(
+    {id:'demo-s4',en:'Another page.',zh:'另一页。'},
+    {id:'demo-s5',en:'Unpaginated prose.',zh:'未分页段落。'},
+  );
+  const mixedPages=long.markup
     .replaceAll('<span class="demo-sentence" data-paper-first="demo-s3"', '<span style="display:block;height:900px"></span><span class="demo-sentence" data-paper-first="demo-s3"')
-    .replaceAll('</article></section>','</article><article class="demo-page paper-page"><p><span tabindex="0" data-paper-first="demo-s4" data-paper-sentence="demo-s4">Page two</span></p></article></section>');
-  await writeFile(fixture,'<main id="paper-reader">'+twoPages+'</main>');
+    .replaceAll('</article></section>','</article><article class="demo-page paper-page"><p><span tabindex="0" data-paper-first="demo-s4" data-paper-sentence="demo-s4">Page two</span></p></article><p><span tabindex="0" data-paper-first="demo-s5" data-paper-sentence="demo-s5">Unpaginated prose</span></p></section>');
+  await writeFile(fixture,'<main id="paper-reader">'+mixedPages+'</main>');
   await writeFile(index,JSON.stringify({title:long.title,title_zh:long.title_zh,pairs:long.sentences}));
   cli(['import','long',fixture,index]);
   for (let n=1;n<=13;n++) {
@@ -326,8 +329,9 @@ try {
   assert(await secondPageGroup.evaluate(el=>{
     const paper=el.parentElement.previousElementSibling;
     const anchor=paper.querySelector('[data-paper-first="demo-s4"]');
-    return anchor && Math.abs(el.getBoundingClientRect().top-anchor.getBoundingClientRect().top)<2;
-  }));
+    return paper.matches('.paper-page') && anchor
+      && Math.abs(el.getBoundingClientRect().top-anchor.getBoundingClientRect().top)<2;
+  }),'an unpaginated anchor must not detach other comments from their printed page');
   const mobile=await browser.newPage({viewport:{width:390,height:600}});
   await mobile.goto(base+'/p/long#demo-s3');
   assert(await mobile.evaluate(()=>scrollY>500));
@@ -354,7 +358,12 @@ try {
   await mobile.getByRole('button',{name:'确定',exact:true}).click();
   await mobile.locator('[data-group="demo-s3"] .note-card').waitFor();
   await mobile.screenshot({path:join(evidence,'mobile-annotation.png')});
-  checks.push('R4: real service restart over SQLite; each group stays with its paper page, and the narrow-screen editor fits in the document viewport after 13 preceding cards and before the next page');
+  await mobile.locator('[data-paper-view="paper"] [data-paper-first="demo-s5"]').click();
+  assert(await mobileEditor.evaluate(input=>{
+    const prose=input.closest('.page-comments').previousElementSibling;
+    return prose.classList.contains('reader-content') && prose.querySelector('[data-paper-first="demo-s5"]');
+  }));
+  checks.push('R4: restart over SQLite; in a mixed import, printed-page comments stay with their page and unpaginated prose has adjacent comments. The narrow-screen editor fits after 13 earlier cards and before page two');
   assert.deepEqual(errors,[]);
   await writeFile(join(evidence,'browser-result.json'),JSON.stringify({status:'passed',checks},null,2)+'\n');
   console.log(checks.join('\n'));
