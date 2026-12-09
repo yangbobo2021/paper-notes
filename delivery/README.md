@@ -53,3 +53,7 @@ node delivery/browser.mjs
 - 首轮独立复审还发现，已打开的问题编辑器未检测到回复，以及先审阅会导致已打开的追问提交冲突。两条路径都已加入浏览器回归。 [补充规格 #26](https://github.com/yangbobo2021/paper-notes/pull/26) · [边界修复 #27](https://github.com/yangbobo2021/paper-notes/pull/27)
 
 最终版本的 Chrome 交付脚本由实现者和独立评估员分别运行，均以 0 退出，HTTP 和 SQLite 的 4 项集成测试通过。
+
+## 备注操作图标复验
+
+删除图标与折叠按钮在卡片顶部独立操作，确认取消时保留原卡片和折叠状态。普通备注、未答首问和未答追问的编辑图标分别紧跟对应文字，已答问题不会显示编辑入口。Chrome 验证键盘打开编辑框、窄屏触屏点按、以及原有删除与保存流程。截图为 `note-edit-icons.png`、`expanded-question.png` 和 `reviewed-conversation.png`。 [浏览器结果](result.json)
