@@ -31,3 +31,14 @@ node delivery/browser.mjs
 新增规格 R1.6 的验证版本为 [b29795e](https://github.com/yangbobo2021/paper-notes/commit/b29795e314aad075cf51bbf4c92df452978b66b4)。查看[逐条规格覆盖表](coverage.md)。
 
 实现者和独立评估员均在真实 Chrome 复跑完整脚本。先观察到缺少 Esc 入口，以及删除唯一备注后侧栏入口消失；修复后均通过。脚本检验三个取消路径、恢复带句子锚点的刷新、保留备注与卡片展开、保持待回答队列，以及保留或明确丢弃未提交草稿。
+
+## 页边评论复验
+
+规格见 [#14](https://github.com/yangbobo2021/paper-notes/pull/14)，产品版本为 [b9470d7](https://github.com/yangbobo2021/paper-notes/commit/b9470d74a78e5895af69bda2a65fea335756e491)，验收脚本版本为 [574c7fb](https://github.com/yangbobo2021/paper-notes/commit/574c7fb2e5b3fb7881560d07d2c8e9119499edf4)。
+
+- 桌面实测首组卡片贴齐句首，冲突卡片往下排列，两个卡片组和正文随同一段文档滚动移动相同距离。页边容器透明，第二页的备注归属于第二页。
+- 390×600 视口实测评论位于所属论文页下面。即使该页已有 13 张卡片，点选深处的无备注句子也能定位到完整输入框并保存。
+- 首轮独立复审在混合分页导入中发现，有效的页外句子会导致已分页评论错位。修复前，新增断言复现了问题。修复后的夹具验证两页各自保留评论，未分页段落也能独立打开输入框。 [修复](https://github.com/yangbobo2021/paper-notes/pull/19) · [回归用例](https://github.com/yangbobo2021/paper-notes/pull/20)
+- 完整脚本同时复验双语标记、悬停、取消选中、保存失败后重试、删除、AI 问答和 SQLite 重启后的持久化。脚本会生成滚动前后和窄屏输入的截图。[浏览器结果](result.json)
+
+实现者和独立评估员在真实 Chrome 分别复跑修复后的脚本，均以 0 退出。HTTP 和 SQLite 的 4 项集成测试通过。[自动测试 CI](https://github.com/yangbobo2021/paper-notes/actions/runs/48249179846)
