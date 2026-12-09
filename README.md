@@ -23,6 +23,19 @@ node src/cli.mjs import my-paper /path/to/paper.html /path/to/sentences.json
 
 访问 `/p/my-paper`。仓库之外的浏览器本地备注仍由原阅读页保存。本应用的新增记录直接写入数据库。
 
+### 可移植论文包
+
+[`.papernotes` V1 规范](FORMAT.md)定义原始 PDF、双语索引、版面和批注。Codex 或其他生成器可填写一个目录，再用共享打包器生成并校验包。论文包命令需要 Python 3，默认读取本机数据库。
+
+```sh
+python3 tools/paperpack.py build ./paper-stage ./paper.papernotes
+python3 tools/paperpack.py validate ./paper.papernotes
+node src/cli.mjs package-import my-paper ./paper.papernotes
+node src/cli.mjs package-export my-paper ./paper-with-notes.papernotes
+```
+
+导入同一份包可安全复跑。与现有文档冲突时，命令保留目标数据并返回错误。初次附加旧文档时，`--attach-existing` 要求包内的双语索引和批注快照与当前记录一致，再替换该文档的渲染缓存。导出会读取应用里的当前批注与问答历史。
+
 ### AI 回答
 
 在备注或追问中写 `@AI` 后，问题进入本地待回答队列。可以在任意后续时机由获授权的 AI 工作进程读取问题和上下文并提交回答。应用运行不需要模型密钥。
