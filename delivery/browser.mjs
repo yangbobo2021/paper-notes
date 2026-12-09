@@ -119,9 +119,15 @@ try {
   assert.equal(await reader.evaluate(el=>el.classList.contains('has-comments')),false);
 
   await word('demo-s1').click();
-  await add('第一条普通备注');
+  const plainBody='第一条普通备注，用完整内容验证展开后只显示一份正文，折叠时会在单行内截断这个较长的示例。';
+  await add(plainBody);
   const firstSaved=await list();
+  assert(await cards('demo-s1').first().locator('.note-preview').evaluate(preview=>
+    preview.scrollWidth>preview.clientWidth && getComputedStyle(preview).textOverflow==='ellipsis'));
+  await page.screenshot({path:join(evidence,'collapsed-preview.png')});
   await toggle(cards('demo-s1').first()).click();
+  assert.equal(await cards('demo-s1').first().locator('.note-preview').count(),0);
+  assert.equal(await cards('demo-s1').first().getByText(plainBody,{exact:true}).count(),1);
   await word('demo-s1').click();
   await assertCleared();
   assert.equal(await collapsed(cards('demo-s1').first()),'true');
@@ -236,11 +242,23 @@ try {
   assert.equal(await collapsed(pendingCard),'true');
   assert.equal(await pendingCard.getAttribute('data-status'),'pending_answer');
   assert.deepEqual(cli(['pending']),pending);
-  const first=pending[0];
+  assert.equal(await pendingCard.locator('.note-preview').count(),0);
+  assert.equal(await pendingCard.getByText(pending[0].question,{exact:true}).count(),1);
+  assert.equal(await pendingCard.getByText('原始问题',{exact:true}).count(),0);
+  await pendingCard.getByRole('button',{name:'编辑问题',exact:true}).click();
+  const firstQuestion='@AI 首问修改后，这为什么成立？';
+  await pendingCard.getByRole('textbox',{name:'编辑问题'}).fill(firstQuestion);
+  await pendingCard.getByRole('button',{name:'确定',exact:true}).click();
+  await noEditor();
+  const [first]=cli(['pending']);
+  assert.equal(first.question,firstQuestion);
+  assert.equal(await pendingCard.getByText(firstQuestion,{exact:true}).count(),1);
+  await page.screenshot({path:join(evidence,'expanded-question.png')});
   const answer1=cli(['answer',String(first.id)],'第一轮回答使用固定示例数据。');
   assert.equal(answer1.status,'pending_review');
   assert.equal(answer1.rounds[0].question,first.question);
   await cards('demo-s1').first().getByRole('button',{name:'追问',exact:true}).waitFor({timeout:8000});
+  assert.equal(await pendingCard.getByRole('button',{name:/^编辑/}).count(),0);
   await cards('demo-s1').first().getByRole('button',{name:'追问',exact:true}).click();
   await reader.getByRole('textbox',{name:'追问'}).fill('@AI 那么边界条件呢？');
   await reader.getByRole('button',{name:'确定',exact:true}).click();
@@ -249,11 +267,56 @@ try {
   assert.equal(pending.length,1);
   assert.equal(pending[0].history[0].answer,'第一轮回答使用固定示例数据。');
   assert(pending[0].history[0].reviewed_at);
+  const answeredFirst=pending[0].history[0];
+  for (const revised of ['@AI 边界具体在哪里？','@AI 边界条件如何检验？']) {
+    await pendingCard.getByRole('button',{name:'编辑追问',exact:true}).click();
+    await pendingCard.getByRole('textbox',{name:'编辑追问'}).fill(revised);
+    await pendingCard.getByRole('button',{name:'确定',exact:true}).click();
+    await noEditor();
+    pending=cli(['pending']);
+    assert.equal(pending.length,1);
+    assert.equal(pending[0].question,revised);
+    assert.deepEqual(pending[0].history,[answeredFirst]);
+  }
+  await pendingCard.getByRole('button',{name:'编辑追问',exact:true}).click();
+  const replyDraft=pendingCard.getByRole('textbox',{name:'编辑追问'});
+  const unsavedQuestion='@AI 回复到达时仍在编辑';
+  await replyDraft.fill(unsavedQuestion);
+  const neighboring=(await list()).find(note=>note.sentence_id==='demo-s2');
+  const neighborEdit=await fetch(base+'/api/doc/demo/notes/'+neighboring.id,{
+    method:'PATCH',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({version:neighboring.version,body:'同一时间编辑另一条备注'}),
+  });
+  assert.equal(neighborEdit.status,200);
+  const queuePoll=await page.waitForResponse(response=>response.url()===base+'/api/doc/demo/notes'
+    && response.request().method()==='GET',{timeout:7000});
+  assert.equal((await queuePoll.json()).find(note=>note.id===neighboring.id).body,'同一时间编辑另一条备注');
+  assert.equal(await replyDraft.inputValue(),unsavedQuestion);
+  assert(await replyDraft.evaluate(input=>input===document.activeElement));
   const answer2=cli(['answer',String(pending[0].id)],'第二轮回答说明边界。');
+  await reader.getByRole('status').getByText('这条提问已收到回复，未保存的修改已关闭。').waitFor({timeout:8000});
+  await noEditor();
+  assert.equal(await pendingCard.getByRole('button',{name:/^编辑/}).count(),0);
+  assert.equal(await pendingCard.getByText(pending[0].question,{exact:true}).count(),1);
+  await pendingCard.getByRole('button',{name:'追问',exact:true}).click();
+  const thirdQuestion='@AI 审阅后继续保留的草稿';
+  await pendingCard.getByRole('textbox',{name:'追问',exact:true}).fill(thirdQuestion);
   await cards('demo-s1').first().getByRole('button',{name:'审阅并保存'}).click();
   await page.waitForFunction(()=>document.querySelector('.note-card').dataset.status==='reviewed');
+  const afterReview=(await list()).find(note=>note.id===first.note_id);
+  assert.equal(afterReview.rounds[1].answer,answer2.rounds[1].answer);
+  assert.equal(afterReview.rounds[1].question,pending[0].question);
+  assert.equal(await pendingCard.getByRole('button',{name:/^编辑/}).count(),0);
+  assert.equal(await pendingCard.getByRole('textbox',{name:'追问',exact:true}).inputValue(),thirdQuestion);
+  await pendingCard.getByRole('button',{name:'确定',exact:true}).click();
+  await noEditor();
+  const [draftFromReview]=cli(['pending']);
+  assert.equal(draftFromReview.question,thirdQuestion);
+  assert.deepEqual(draftFromReview.history,afterReview.rounds);
+  cli(['answer',String(draftFromReview.id)],'第三轮回答使用固定示例数据。');
+  await pendingCard.getByRole('button',{name:'审阅并保存'}).click();
+  await page.waitForFunction(()=>document.querySelector('.note-card').dataset.status==='reviewed');
   const settled=(await list()).find(note=>note.id===first.note_id);
-  assert.equal(settled.rounds[1].answer,answer2.rounds[1].answer);
   assert(settled.rounds.every(round=>round.reviewed_at));
   await page.screenshot({path:join(evidence,'reviewed-conversation.png')});
   await stop();
@@ -262,7 +325,8 @@ try {
   assert.equal(await collapsed(cards('demo-s1').first()),'false');
   assert.deepEqual((await list()).find(note=>note.id===first.note_id),settled);
   assert.deepEqual(cli(['pending']),[]);
-  checks.push('R3: real CLI queue, two AI rounds, follow-up during review, review saved, history preserved after restart');
+  checks.push('R2.1: a long collapsed preview actually truncates; expanded plain and AI cards each display their text once, with status and time retained');
+  checks.push('R3: editable pending questions preserve history; unrelated updates preserve an open draft, a reply closes it without submission, and an open follow-up can be saved after reviewing the prior reply');
 
   await toggle(cards('demo-s1').first()).click();
   await clickConfirm(cards('demo-s1').first());
