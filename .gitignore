@@ -7,3 +7,4 @@ test-results/
 playwright-report/
 .acceptance/
 .acceptance-local/
+__pycache__/

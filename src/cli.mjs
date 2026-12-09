@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { Store } from './store.mjs';
 import { createServer } from './server.mjs';
 import { demoDocument, parseConvertedDocument } from './documents.mjs';
+import { importPackage, exportPackage } from './packages.mjs';
 
 const database = process.env.PAPER_NOTES_DB || '.data/paper-notes.sqlite';
 const [action='serve',...args] = process.argv.slice(2);
@@ -22,6 +23,10 @@ try {
         const [slug,html,index]=args;
         const doc=parseConvertedDocument(slug,await readFile(html,'utf8'),JSON.parse(await readFile(index,'utf8')));
         console.log(JSON.stringify({document:slug,sentences:db.importDocument(doc)}));
+      } else if (action==='package-import' && (args.length===2 || (args.length===3 && args[2]==='--attach-existing'))) {
+        console.log(JSON.stringify(importPackage(db,args[0],args[1],args.length===3)));
+      } else if (action==='package-export' && args.length===2) {
+        console.log(JSON.stringify(exportPackage(db,args[0],args[1])));
       } else if (action==='pending' && !args.length) {
         console.log(JSON.stringify(db.pending(),null,2));
       } else if (action==='answer' && args.length===1 && /^\d+$/.test(args[0])) {
@@ -30,7 +35,7 @@ try {
         for await (const part of process.stdin) answer+=part;
         console.log(JSON.stringify(db.answer(Number(args[0]),answer),null,2));
       } else {
-        throw new Error('用法：serve | demo | import <文档键> <HTML> <句子 JSON> | pending | answer <问题 ID>');
+        throw new Error('用法：serve | demo | import <文档键> <HTML> <句子 JSON> | package-import <文档键> <论文包> [--attach-existing] | package-export <文档键> <论文包> | pending | answer <问题 ID>');
       }
     } finally { db.close(); }
   }

@@ -1,0 +1,189 @@
+:root { color-scheme: light; --rule: #deded2; }
+.paper-stage a { text-underline-offset: .19em; }
+.paper-stage .code-line { display: block; white-space: pre; }
+.paper-stage .code-line[data-line]::before { content: attr(data-line); display: inline-block; user-select: none; }
+.paper-stage table { border-collapse: collapse; text-align: left; }
+.paper-stage th { font-weight: 630; }
+.paper-stage td.number { text-align: right; font-variant-numeric: tabular-nums; }
+.paper-stage {
+  min-width: 0;
+  overflow-x: auto;
+  padding: 1.1rem 1.3rem 2.2rem;
+  background: #e8e8e3;
+  border-left: 1px solid var(--rule);
+}
+.paper-page {
+  position: relative;
+  container-type: inline-size;
+  aspect-ratio: var(--page-width) / var(--page-height);
+  width: min(100%, 816px);
+  min-width: 612px;
+  padding: 0;
+  margin: 0 auto 1rem;
+  background: #fff;
+  outline: 1px solid #d6d6d0;
+  box-shadow: 0 3px 12px #18271e16;
+}
+.paper-canvas { position: absolute; inset: 0; --pt: calc(100cqi / var(--page-width)); }
+.paper-word, .paper-art, .paper-rule {
+  position: absolute;
+  left: calc(var(--x) * var(--pt));
+  top: calc(var(--y) * var(--pt));
+}
+.paper-word {
+  display: inline-block;
+  font-family: "Paper Libertine", Georgia, serif;
+  font-size: calc(var(--f) * var(--pt));
+  line-height: 1;
+  white-space: pre;
+  letter-spacing: 0;
+  overflow-wrap: normal;
+  word-break: normal;
+  font-synthesis: none;
+  z-index: 1;
+}
+.paper-f-lib-b { font-family: "Paper Libertine Bold", Georgia, serif; }
+.paper-f-lib-i { font-family: "Paper Libertine Italic", Georgia, serif; }
+.paper-f-lib-bi { font-family: "Paper Libertine Bold Italic", Georgia, serif; }
+.paper-f-bio { font-family: "Paper Biolinum", ui-sans-serif, sans-serif; }
+.paper-f-mono { font-family: "Paper Inconsolata", ui-monospace, monospace; }
+.paper-f-mono-b { font-family: "Paper Inconsolata Bold", ui-monospace, monospace; }
+.paper-art, .paper-rule {
+  width: calc(var(--w) * var(--pt));
+  height: calc(var(--h) * var(--pt));
+}
+.paper-rule { background: #000; }
+.paper-word[data-paper-sentence] { cursor: pointer; }
+.paper-word.paper-hover { background: #dcefdc; }
+.paper-word.paper-selected { background: #c5e7c6; }
+.paper-word:focus-visible { outline-offset: 1px; }
+.zh-paper-page {
+  color: #111;
+  font-family: "Paper Libertine", Georgia, "Songti SC", "Noto Serif CJK SC", "SimSun", serif;
+}
+.zh-paper-page a { color: #333965; text-decoration: none; }
+.zh-paper-page a:hover { text-decoration: underline; }
+.zh-paper-title {
+  text-align: center;
+}
+.zh-paper-title h1 {
+  max-width: 100%;
+  margin: 0 auto calc(14 * var(--pt));
+  font: 700 calc(20 * var(--pt))/1.35 "Songti SC", "Noto Serif CJK SC", "SimSun", serif;
+  letter-spacing: 0;
+  padding: 0 calc(25 * var(--pt));
+  text-wrap: balance;
+}
+.zh-paper-title ul {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  gap: calc(9 * var(--pt)) calc(8 * var(--pt));
+  align-items: start;
+  font-size: calc(10.6 * var(--pt));
+  line-height: 1.25;
+}
+.zh-paper-title li small { display: block; font-size: calc(8.4 * var(--pt)); }
+.zh-running-head {
+  display: flex;
+  justify-content: space-between;
+  gap: .5em;
+  font-size: calc(7.8 * var(--pt));
+  line-height: 1.2;
+}
+.zh-paper-column {
+  font-size: calc(9.9 * var(--pt));
+  line-height: 1.50;
+  line-break: strict;
+  hyphens: none;
+}
+.zh-paper-column h2, .zh-paper-column h3 {
+  margin: .72em 0 .32em;
+  font: 700 1.25em/1.24 "Songti SC", "Noto Serif CJK SC", "SimSun", serif;
+  color: #111;
+}
+.zh-paper-column h2:first-child,.zh-paper-column h3:first-child { margin-top: 0; }
+.zh-paper-column h3 { font-size: 1.06em; }
+.zh-paper-column p { margin: .26em 0 .38em; }
+.zh-paper-par { text-indent: 2em; text-align: justify; }
+.zh-paper-column h2+.zh-paper-par,.zh-paper-column h3+.zh-paper-par,
+.zh-paper-column .zh-paper-par:first-child { text-indent: 0; }
+.zh-paper-list-item { padding-left: .6em; }
+.zh-paper-meta,.zh-paper-reference { font-size: .82em; line-height: 1.32; }
+.zh-paper-column .zh-paper-reference {
+  padding-left: 1.25em;
+  text-indent: -1.25em;
+  margin: .12em 0 .12em;
+  line-height: 1.22;
+}
+.zh-paper-license {
+  border-top: 1px solid #333;
+  padding-top: calc(9 * var(--pt));
+  font-size: calc(7 * var(--pt));
+  line-height: 1.25;
+}
+.zh-paper-license img { width: calc(90 * var(--pt)); height: auto; display: block; }
+.zh-paper-license p { margin: .4em 0 0; }
+.zh-paper-page-num {
+  text-align: center;
+  font-size: calc(9 * var(--pt));
+}
+.zh-paper-sentence { cursor: pointer; border-radius: 1px; }
+.zh-paper-sentence.paper-hover { background: #dcefdc; }
+.zh-paper-sentence.paper-selected { background: #c5e7c6; }
+.zh-paper-page figure {
+  margin: .52em 0 .66em;
+  border: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.zh-paper-page figure:first-child { margin-top: 0; }
+.zh-paper-page figure img {
+  max-width: 100%;
+  max-height: calc(232 * var(--pt));
+  object-fit: contain;
+  width: auto;
+  height: auto;
+  margin: 0 auto;
+}
+.zh-paper-page figure img.inline-art { max-height: calc(63 * var(--pt)); }
+.zh-paper-page figure figcaption {
+  border: 0;
+  margin: .22em 0 0;
+  padding: 0;
+  font-size: .88em;
+  line-height: 1.28;
+  text-align: left;
+}
+.zh-paper-legend { display: block; font-size: .72em; line-height: 1.24; margin: .14em 0; color: #393939; }
+.zh-paper-page pre {
+  margin: .45em 0;
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  color: #111;
+  font: calc(7.65 * var(--pt))/1.14 "Paper Inconsolata", ui-monospace, monospace;
+  overflow-x: auto;
+}
+.zh-paper-page pre code { font: inherit; }
+.zh-paper-page .code-line { min-height: 1.14em; }
+.zh-paper-page .code-line[data-line]::before { color: #3f3f3f; width: 2.25em; }
+.zh-paper-page table { width: 100%; border-top: 1px solid #111; border-bottom: 1px solid #111; font-size: .83em; line-height: 1.2; }
+.zh-paper-page :is(th,td) { padding: .11em .5em; border: 0; }
+.zh-paper-page :is(thead,tr.group) { background: transparent; }
+.zh-paper-page thead { border-bottom: 1px solid #111; }
+.zh-paper-page tr.group { border-top: 1px solid #777; }
+.zh-paper-page .zh-figure-5 table { width: 85%; margin: 0 auto; }
+.zh-paper-page .zh-figure-5 figcaption { text-align: center; }
+.zh-paper-page .zh-figure-6 table { width: 86%; margin: 0 auto; }
+
+@media(max-width:820px) {
+  .paper-stage { padding: .85rem .65rem 1.25rem; border-left: 0; }
+}
+@media print {
+  .paper-stage { padding: 0; overflow: visible; border: 0; background: #fff; }
+  .paper-page { box-shadow: none; outline: 0; min-width: 0; width: 100%; margin: 0; break-after: page; }
+}

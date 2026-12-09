@@ -48,6 +48,19 @@ export class Store {
           OR (answer IS NOT NULL AND answered_at IS NOT NULL))
       ) STRICT;
       CREATE INDEX IF NOT EXISTS rounds_note ON rounds(note_id,id);
+      CREATE TABLE IF NOT EXISTS document_packages (
+        slug TEXT PRIMARY KEY REFERENCES documents(slug) ON DELETE CASCADE,
+        document_id TEXT NOT NULL UNIQUE, source_hash TEXT NOT NULL UNIQUE, edition TEXT NOT NULL,
+        archive BLOB NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS portable_note_ids (
+        local_id INTEGER PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
+        portable_id TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS portable_round_ids (
+        local_id INTEGER PRIMARY KEY REFERENCES rounds(id) ON DELETE CASCADE,
+        portable_id TEXT NOT NULL
+      ) STRICT;
       CREATE UNIQUE INDEX IF NOT EXISTS one_pending_round ON rounds(note_id) WHERE answer IS NULL;
     `);
   }
@@ -67,31 +80,37 @@ export class Store {
   }
 
   importDocument(doc) {
+    return this.transaction(() => {
+      if (this.db.prepare('SELECT 1 FROM document_packages WHERE slug=?').get(doc.slug))
+        throw new AppError(409, '已关联论文包，请使用论文包入口。');
+      return this.writeDocument(doc);
+    });
+  }
+
+  writeDocument(doc) {
     if (!validSlug(doc.slug) || !Array.isArray(doc.sentences) || !doc.sentences.length)
       throw new AppError(400, '文档键或句子索引无效。');
     const ids = new Set(doc.sentences.map(s => s.id));
     if (ids.size !== doc.sentences.length) throw new AppError(400, '句子 ID 重复。');
 
-    return this.transaction(() => {
-      for (const row of this.db.prepare('SELECT DISTINCT sentence_id FROM notes WHERE document=?').all(doc.slug)) {
-        if (!ids.has(row.sentence_id)) throw new AppError(409, '新版本缺少已关联备注的句子：' + row.sentence_id);
-      }
-      this.db.prepare(`
-        INSERT INTO documents(slug,title,title_zh,markup,styles,toc) VALUES (?,?,?,?,?,?)
-        ON CONFLICT(slug) DO UPDATE SET title=excluded.title,title_zh=excluded.title_zh,
-          markup=excluded.markup,styles=excluded.styles,toc=excluded.toc
-      `).run(doc.slug, text(doc.title), text(doc.title_zh), doc.markup, doc.styles, JSON.stringify(doc.toc));
-      const put = this.db.prepare(`
-        INSERT INTO sentences(document,id,position,en,zh) VALUES(?,?,?,?,?)
-        ON CONFLICT(document,id) DO UPDATE SET position=excluded.position,en=excluded.en,zh=excluded.zh
-      `);
-      for (const [index, s] of doc.sentences.entries()) put.run(doc.slug, s.id, index, s.en, s.zh);
-      const drop = this.db.prepare('DELETE FROM sentences WHERE document=? AND id=?');
-      for (const row of this.db.prepare('SELECT id FROM sentences WHERE document=?').all(doc.slug)) {
-        if (!ids.has(row.id)) drop.run(doc.slug,row.id);
-      }
-      return doc.sentences.length;
-    });
+    for (const row of this.db.prepare('SELECT DISTINCT sentence_id FROM notes WHERE document=?').all(doc.slug)) {
+      if (!ids.has(row.sentence_id)) throw new AppError(409, '新版本缺少已关联备注的句子：' + row.sentence_id);
+    }
+    this.db.prepare(`
+      INSERT INTO documents(slug,title,title_zh,markup,styles,toc) VALUES (?,?,?,?,?,?)
+      ON CONFLICT(slug) DO UPDATE SET title=excluded.title,title_zh=excluded.title_zh,
+        markup=excluded.markup,styles=excluded.styles,toc=excluded.toc
+    `).run(doc.slug, text(doc.title), text(doc.title_zh), doc.markup, doc.styles, JSON.stringify(doc.toc));
+    const put = this.db.prepare(`
+      INSERT INTO sentences(document,id,position,en,zh) VALUES(?,?,?,?,?)
+      ON CONFLICT(document,id) DO UPDATE SET position=excluded.position,en=excluded.en,zh=excluded.zh
+    `);
+    for (const [index, s] of doc.sentences.entries()) put.run(doc.slug, s.id, index, s.en, s.zh);
+    const drop = this.db.prepare('DELETE FROM sentences WHERE document=? AND id=?');
+    for (const row of this.db.prepare('SELECT id FROM sentences WHERE document=?').all(doc.slug)) {
+      if (!ids.has(row.id)) drop.run(doc.slug,row.id);
+    }
+    return doc.sentences.length;
   }
 
   documents() {
