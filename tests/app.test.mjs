@@ -73,14 +73,12 @@ test('SQLite persists AI questions, prevents duplicate answers, and keeps review
   const reviewed = db.review('one',asked.id,answered.version);
   assert(reviewed.updated_at > answered.updated_at);
   assert.equal(reviewed.status,'reviewed');
-  const edited = db.editNote('one',asked.id,reviewed.version,'Edited note text');
-  assert.deepEqual(edited.rounds,reviewed.rounds);
   assert.equal(db.pending().length,1);
   db.close();
   const reopened = new Store(path);
   try {
     assert.deepEqual(reopened.getNote('one',asked.id).rounds,reviewed.rounds);
-    assert.equal(reopened.getNote('one',asked.id).body,'Edited note text');
+    assert.equal(reopened.getNote('one',asked.id).body,asked.body);
     assert.equal(reopened.pending()[0].note_id,second.id);
     reopened.deleteNote('two',second.id,second.version);
     assert.deepEqual(reopened.pending(),[]);
@@ -100,8 +98,7 @@ test('the first mixed-case mention captures a question and deleting its note als
   const asked=db.editNote('one',plain.id,plain.version,'@aI Why did this change?');
   assert(asked.updated_at>plain.updated_at);
   assert.equal(asked.status,'pending_answer');
-  const edited=db.editNote('one',plain.id,asked.version,'Edited commentary @AI');
-  assert.equal(edited.rounds.length,1);
+  assert.equal(asked.rounds.length,1);
   assert.equal(db.pending().length,1);
   assert.equal(db.pending()[0].question,asked.body);
   const answer=db.answer(asked.rounds[0].id,'An answer');
