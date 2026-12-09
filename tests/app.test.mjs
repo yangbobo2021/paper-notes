@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { test } from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
 
 const { Store } = await import('../src/store.mjs');
 const { createServer } = await import('../src/server.mjs');
@@ -85,6 +86,32 @@ test('SQLite persists AI questions, prevents duplicate answers, and keeps review
     assert.deepEqual(reopened.pending(),[]);
     assert.equal(reopened.getNote('one',asked.id).id,asked.id);
   } finally { reopened.close(); }
+});
+
+test('the first mixed-case mention captures a question and deleting its note also deletes answered rounds', async t => {
+  const {db,path}=await setup(t);
+  t.after(()=>db.close());
+  const plain=db.createNote('one','demo-s1','Plain observation');
+  assert.equal(plain.status,'ordinary');
+  assert.deepEqual(plain.rounds,[]);
+  assert.deepEqual(db.pending(),[]);
+  assert.equal(plain.created_at,plain.updated_at);
+
+  const asked=db.editNote('one',plain.id,plain.version,'@aI Why did this change?');
+  assert(asked.updated_at>plain.updated_at);
+  assert.equal(asked.status,'pending_answer');
+  const edited=db.editNote('one',plain.id,asked.version,'Edited commentary @AI');
+  assert.equal(edited.rounds.length,1);
+  assert.equal(db.pending().length,1);
+  assert.equal(db.pending()[0].question,asked.body);
+  const answer=db.answer(asked.rounds[0].id,'An answer');
+  const neighboring=db.createNote('one','demo-s1','Keep this one');
+  db.deleteNote('one',plain.id,answer.version);
+  assert.deepEqual(db.notes('one').map(n=>n.id),[neighboring.id]);
+  const query=new DatabaseSync(path,{readOnly:true});
+  try {
+    assert.equal(query.prepare('SELECT count(*) AS count FROM rounds WHERE note_id=?').get(plain.id).count,0);
+  } finally { query.close(); }
 });
 
 test('converted HTML import associates both paper views with original sentence IDs', () => {
