@@ -1,0 +1,350 @@
+const doc = JSON.parse(document.querySelector('#document-meta').textContent);
+const reader = document.querySelector('#paper-reader');
+const rail = document.querySelector('#discussion');
+const list = document.querySelector('#discussion-list');
+const notice = document.querySelector('#notice');
+const toc = document.querySelector('#app-toc');
+const languageButtons = [...document.querySelectorAll('[data-mode]')];
+const views = new Map([...reader.querySelectorAll('[data-paper-view]')].map(view => [
+  view.dataset.paperView, {
+    view,
+    words: indexWords(view),
+    targets: indexTargets(view),
+  },
+]));
+const opened = new Set();
+const state = { notes:[], selected:null, hovered:null, composer:null, editor:null, followup:null, busy:false };
+const statusNames = {ordinary:'备注',pending_answer:'待回答',pending_review:'待审阅',reviewed:'已审阅'};
+const base = '/api/doc/' + encodeURIComponent(doc.slug) + '/notes';
+const date = new Intl.DateTimeFormat('zh-CN', {dateStyle:'short', timeStyle:'medium'});
+const mode = () => document.documentElement.dataset.language;
+
+function indexWords(view) {
+  const words = new Map();
+  for (const node of view.querySelectorAll('[data-paper-sentence]')) {
+    for (const id of node.dataset.paperSentence.split(' ')) {
+      if (!words.has(id)) words.set(id, []);
+      words.get(id).push(node);
+    }
+  }
+  return words;
+}
+
+function indexTargets(view) {
+  const targets = new Map();
+  for (const node of view.querySelectorAll('[data-paper-target]')) {
+    for (const id of node.dataset.paperTarget.split(' ')) targets.set(id,node);
+  }
+  return targets;
+}
+
+function node(tag, options={}) {
+  const item = document.createElement(tag);
+  if (options.className) item.className=options.className;
+  if (options.text !== undefined) item.textContent=options.text;
+  return item;
+}
+
+function button(label, action, className='') {
+  const item=node('button',{text:label,className});
+  item.type='button';
+  item.addEventListener('click',action);
+  return item;
+}
+
+function timeLabel(value) {
+  const time=node('time',{text:date.format(new Date(value))});
+  time.dateTime=value;
+  return time;
+}
+
+function showNotice(message, error=false) {
+  notice.hidden=!message;
+  notice.textContent=message;
+  notice.classList.toggle('error',error);
+}
+
+async function request(method, path, data) {
+  const response = await fetch(path, data === undefined ? {method} : {
+    method, headers:{'Content-Type':'application/json'}, body:JSON.stringify(data),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || '保存失败。');
+  return result;
+}
+
+async function refresh() {
+  const incoming=await request('GET',base);
+  if (JSON.stringify(incoming) === JSON.stringify(state.notes)) return;
+  state.notes=incoming;
+  render();
+}
+
+async function mutate(method, path, data, after) {
+  if (state.busy) return;
+  state.busy=true;
+  showNotice('');
+  render();
+  try {
+    await request(method,path,data);
+    after();
+    await refresh();
+  } catch (error) {
+    showNotice(error.message,true);
+  } finally {
+    state.busy=false;
+    render();
+  }
+}
+
+function editorForm(draft, label, save, cancel) {
+  const form=node('form',{className:'compact-editor'});
+  const input=node('textarea');
+  input.rows=2;
+  input.required=true;
+  input.setAttribute('aria-label',label);
+  input.value=draft.body;
+  input.disabled=state.busy;
+  input.addEventListener('input',()=>{draft.body=input.value;});
+  const controls=node('div',{className:'editor-buttons'});
+  const back=button('取消',cancel);
+  const confirm=node('button',{text:'确定',className:'primary'});
+  confirm.type='submit';
+  back.disabled=confirm.disabled=state.busy;
+  controls.append(back,confirm);
+  form.append(input,controls);
+  form.addEventListener('submit',event=>{
+    event.preventDefault();
+    if (draft.body.trim()) save();
+    else showNotice('请输入内容。',true);
+  });
+  return form;
+}
+
+function newForm() {
+  const draft=state.composer;
+  return editorForm(draft,'新备注或评论',
+    ()=>mutate('POST',base,{sentence_id:draft.sentence,body:draft.body},()=>{
+      if (state.composer === draft) state.composer=null;
+    }),
+    ()=>{state.composer=null;render();});
+}
+
+function startNew(id) {
+  if (state.busy) return;
+  state.selected=id;
+  state.composer={sentence:id,body:''};
+  render({focusComposer:true});
+}
+
+function card(note) {
+  const article=node('article',{className:'note-card'});
+  article.dataset.noteId=note.id;
+  article.dataset.sentence=note.sentence_id;
+  article.dataset.status=note.status;
+  const expanded=opened.has(note.id);
+  const detailsId='note-details-'+note.id;
+  const short=node('span',{className:'note-preview',text:note.body});
+  const meta=node('span',{className:'note-meta'});
+  meta.append(node('span',{className:'note-state',text:statusNames[note.status]}),timeLabel(note.updated_at));
+  const toggle=button('',()=>{
+    if (expanded) opened.delete(note.id); else opened.add(note.id);
+    render();
+    list.querySelector(`[data-note-id="${note.id}"] .note-toggle`)?.focus({preventScroll:true});
+  },'note-toggle');
+  toggle.setAttribute('aria-expanded',String(expanded));
+  toggle.setAttribute('aria-controls',detailsId);
+  toggle.append(short,meta);
+  article.append(toggle);
+  const content=node('div',{className:'note-details'});
+  content.id=detailsId;
+  content.hidden=!expanded;
+  article.append(content);
+  if (!expanded) return article;
+
+  const path=base+'/'+note.id;
+  if (state.editor?.noteId===note.id) {
+    const draft=state.editor;
+    content.append(editorForm(draft,'编辑备注',
+      ()=>mutate('PATCH',path,{body:draft.body,version:draft.version},()=>{state.editor=null;}),
+      ()=>{state.editor=null;render();}));
+  } else {
+    content.append(node('p',{className:'note-body',text:note.body}));
+    const actions=node('div',{className:'note-actions'});
+    actions.append(
+      button('编辑',()=>{state.editor={noteId:note.id,version:note.version,body:note.body};render();}),
+      button('删除',()=>{
+        if (window.confirm('删除这条备注及其问答记录？'))
+          mutate('DELETE',path,{version:note.version},()=>{opened.delete(note.id);});
+      },'danger')
+    );
+    content.append(actions);
+  }
+
+  for (const round of note.rounds) {
+    const turn=node('div',{className:'round'});
+    turn.append(node('h3',{text:'原始问题'}),node('p',{className:'round-text',text:round.question}));
+    if (round.answer !== null) {
+      turn.append(node('h3',{text:'AI 回答'}),node('p',{className:'round-text',text:round.answer}));
+      if (round.reviewed_at) {
+        const reviewed=node('div',{className:'review-time',text:'已审阅 '});
+        reviewed.append(timeLabel(round.reviewed_at));
+        turn.append(reviewed);
+      }
+    } else turn.append(node('p',{className:'review-time',text:'待回答'}));
+    content.append(turn);
+  }
+
+  if (note.status==='pending_review' || note.status==='reviewed') {
+    const actions=node('div',{className:'note-actions'});
+    if (note.status==='pending_review') {
+      actions.append(button('审阅并保存',()=>mutate('POST',path+'/review',{version:note.version},()=>{}),'primary'));
+    }
+    if (state.followup?.noteId!==note.id)
+      actions.append(button('追问',()=>{state.followup={noteId:note.id,version:note.version,body:'@AI '};render();}));
+    content.append(actions);
+  }
+  if (state.followup?.noteId===note.id) {
+    const draft=state.followup;
+    content.append(editorForm(draft,'追问',
+      ()=>mutate('POST',path+'/followup',{body:draft.body,version:draft.version},()=>{state.followup=null;}),
+      ()=>{state.followup=null;render();}));
+  }
+  return article;
+}
+
+function wordClass(className,id,enabled) {
+  if (!id) return;
+  for (const view of views.values()) {
+    for (const word of view.words.get(id) || []) word.classList.toggle(className,enabled);
+  }
+}
+
+let marked=new Set();
+let selectedText=null;
+let hoveredText=null;
+function decorate() {
+  const next=new Set(state.notes.map(n=>n.sentence_id));
+  for (const id of marked) if (!next.has(id)) wordClass('paper-has-notes',id,false);
+  for (const id of next) if (!marked.has(id)) wordClass('paper-has-notes',id,true);
+  marked=next;
+  if (selectedText!==state.selected) {
+    wordClass('paper-selected',selectedText,false);
+    wordClass('paper-selected',state.selected,true);
+    selectedText=state.selected;
+  }
+  if (hoveredText!==state.hovered) {
+    wordClass('paper-hover',hoveredText,false);
+    wordClass('paper-hover',state.hovered,true);
+    hoveredText=state.hovered;
+  }
+  for (const item of list.querySelectorAll('.note-card')) {
+    item.classList.toggle('is-related',item.dataset.sentence===state.selected);
+    item.classList.toggle('is-hovered',item.dataset.sentence===state.hovered);
+  }
+}
+
+function render({focusComposer=false,scrollToSelected=false}={}) {
+  const grouped=new Map();
+  for (const note of state.notes) {
+    if (!grouped.has(note.sentence_id)) grouped.set(note.sentence_id,[]);
+    grouped.get(note.sentence_id).push(note);
+  }
+  if (state.composer && !grouped.has(state.composer.sentence)) grouped.set(state.composer.sentence,[]);
+  const sections=[];
+  for (const id of doc.sentences) {
+    const notes=grouped.get(id);
+    if (!notes) continue;
+    const group=node('div',{className:'note-group'});
+    group.dataset.group=id;
+    for (const note of notes) group.append(card(note));
+    if (state.composer?.sentence===id) group.append(newForm());
+    else if (id===state.selected && notes.length) group.append(button('新建',()=>startNew(id),'new-note'));
+    sections.push(group);
+  }
+  rail.hidden=!sections.length && notice.hidden;
+  document.querySelector('#note-count').textContent=state.notes.length ? state.notes.length+' 条' : '';
+  list.replaceChildren(...sections);
+  decorate();
+  if (scrollToSelected) {
+    list.querySelector(`[data-group="${state.selected}"]`)?.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+  if (focusComposer) list.querySelector('[aria-label="新备注或评论"]')?.focus({preventScroll:true});
+}
+
+function locate(id) {
+  const current=views.get(mode());
+  if (!id) return;
+  const target=current.targets.get(id) || current.words.get(id)?.[0] || document.getElementById(id);
+  if (target && current.view.contains(target)) target.scrollIntoView({block:'start',inline:'nearest'});
+}
+
+function selectSentence(id) {
+  if (state.busy) return;
+  state.selected=id;
+  state.composer=null;
+  history.replaceState(null,'','#'+id);
+  if (!marked.has(id)) startNew(id);
+  else render({scrollToSelected:true});
+}
+
+for (const {view} of views.values()) {
+  view.addEventListener('click',event=>{
+    if (event.target.closest('a') || !window.getSelection().isCollapsed) return;
+    const id=event.target.closest('[data-paper-sentence]')?.dataset.paperSentence.split(' ')[0];
+    if (id) selectSentence(id);
+  });
+  view.addEventListener('keydown',event=>{
+    if (event.target.closest('a') || !['Enter',' '].includes(event.key)) return;
+    const id=event.target.closest('[data-paper-first]')?.dataset.paperFirst.split(' ')[0];
+    if (id) { event.preventDefault(); selectSentence(id); }
+  });
+  view.addEventListener('pointerover',event=>{
+    state.hovered=event.target.closest('[data-paper-sentence]')?.dataset.paperSentence.split(' ')[0];
+    decorate();
+  });
+  view.addEventListener('pointerleave',()=>{state.hovered=null;decorate();});
+  view.querySelector('[data-paper-page-choice]')?.addEventListener('change',event=>locate(event.target.value));
+}
+
+list.addEventListener('pointerover',event=>{state.hovered=event.target.closest('.note-card')?.dataset.sentence;decorate();});
+list.addEventListener('pointerleave',()=>{state.hovered=null;decorate();});
+
+function setMode(key) {
+  document.documentElement.dataset.language=key;
+  for (const button of languageButtons) button.setAttribute('aria-pressed',String(button.dataset.mode===key));
+  try { localStorage.setItem('paper-notes-language',key); } catch {}
+}
+
+for (const button of languageButtons) button.addEventListener('click',()=>{
+  if (button.dataset.mode===mode()) return;
+  const id=state.selected || location.hash.slice(1);
+  state.hovered=null;
+  setMode(button.dataset.mode);
+  locate(id);
+  decorate();
+});
+
+document.querySelector('#toggle-toc').addEventListener('click',event=>{
+  toc.hidden=!toc.hidden;
+  event.currentTarget.setAttribute('aria-expanded',String(!toc.hidden));
+});
+document.addEventListener('click',event=>{
+  const link=event.target.closest('a[href^="#"]');
+  if (!link) return;
+  event.preventDefault();
+  history.replaceState(null,'',link.hash);
+  locate(link.hash.slice(1));
+});
+
+let saved;
+try { saved=localStorage.getItem('paper-notes-language'); } catch {}
+const fragment=location.hash.slice(1);
+setMode(fragment.startsWith('zh-paper-page-') ? 'paper-zh'
+  : fragment.startsWith('paper-page-') ? 'paper' : views.has(saved) ? saved : 'paper');
+await refresh().catch(error=>{showNotice(error.message,true);render();});
+if (fragment) locate(fragment);
+setInterval(()=>{
+  if (!document.hidden && !state.busy && !state.composer && !state.editor && !state.followup)
+    refresh().catch(error=>{showNotice(error.message,true);render();});
+},3000);
