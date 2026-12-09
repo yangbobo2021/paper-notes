@@ -9,7 +9,9 @@ const views = new Map([...reader.querySelectorAll('[data-paper-view]')].map(view
     id, sentence.find(word=>word.dataset.paperFirst?.split(' ').includes(id)) || sentence[0],
   ]));
   const margins=indexMargins(view,anchors);
-  return [view.dataset.paperView,{view,words,anchors,margins,targets:indexTargets(view)}];
+  const tail=node('div',{className:'comments-tail'});
+  view.append(tail);
+  return [view.dataset.paperView,{view,words,anchors,margins,tail,targets:indexTargets(view)}];
 }));
 const opened = new Set();
 const parkedDrafts = new Map();
@@ -90,23 +92,27 @@ for (const {margins} of views.values()) {
 document.fonts.ready.then(placeComments);
 
 function placeComments() {
-  const {anchors,margins}=views.get(mode());
+  const {anchors,margins,tail}=views.get(mode());
+  const positions=[];
   for (const margin of margins.values()) {
     if (!margin.firstElementChild || getComputedStyle(margin.firstElementChild).position!=='absolute') continue;
     const origin=margin.getBoundingClientRect().top;
-    const positions=[...margin.children].map(group=>({
-      group,
-      top:anchors.get(group.dataset.group).getBoundingClientRect().top-origin,
-      height:group.getBoundingClientRect().height,
-    })).sort((a,b)=>a.top-b.top);
-    let bottom=0;
-    for (const {group,top,height} of positions) {
-      const offset=Math.max(top,bottom);
-      group.style.top=offset+'px';
-      bottom=offset+height+8;
+    for (const group of margin.children) {
+      const top=Math.max(origin,anchors.get(group.dataset.group).getBoundingClientRect().top);
+      positions.push({group,origin,top,height:group.getBoundingClientRect().height});
     }
-    margin.style.setProperty('--comments-height',Math.ceil(bottom-8)+'px');
   }
+  // Position adjacent comments across page boundaries while leaving the paper in normal flow.
+  positions.sort((a,b)=>a.top-b.top);
+  let bottom=-Infinity;
+  for (const {group,origin,top,height} of positions) {
+    const offset=Math.max(top,bottom);
+    group.style.top=offset-origin+'px';
+    bottom=offset+height+8;
+  }
+  // Long comments on the final page still need to be reachable with the document scroll.
+  const overflow=Math.max(0,Math.ceil(bottom-8-tail.getBoundingClientRect().top));
+  tail.style.height=overflow+'px';
 }
 
 function button(label, action, className='') {
@@ -398,7 +404,6 @@ function render({focusComposer=false,scrollToSelected=false}={}) {
     for (const margin of margins.values()) {
       for (const group of margin.children) layoutObserver.unobserve(group);
       margin.replaceChildren();
-      margin.style.removeProperty('--comments-height');
     }
   }
   const {anchors,margins}=views.get(mode());

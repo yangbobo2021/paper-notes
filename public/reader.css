@@ -32,6 +32,7 @@ html[data-language=paper-zh] #paper-reader [data-paper-view=paper-zh] { display:
 .reader-sheet > .paper-page { width:100%;min-width:0;margin:0; }
 .page-comments { min-width:0;overflow-anchor:none; }
 .page-comments:not(:empty) { margin:.75rem 0 0; }
+.comments-tail { display:none; }
 .note-group { display:flow-root;scroll-margin-top:100px; }
 .note-group + .note-group { margin-top:.5rem; }
 .clear-selection { font-size:.78rem;margin:.25rem .25rem 0 0; }
@@ -47,10 +48,10 @@ html[data-language=paper-zh] #paper-reader [data-paper-view=paper-zh] { display:
   }
   .reader-sheet .page-comments {
     position:relative;
-    min-height:var(--comments-height,0px);
     margin:0;
   }
   .page-comments > .note-group { position:absolute;inset-inline:0;margin:0; }
+  .comments-tail { display:block; }
 }
 [data-paper-sentence] { cursor:pointer; }
 .paper-has-notes { text-decoration:underline solid #16332c;text-decoration-thickness:max(1.4px,.13em);text-underline-offset:.14em;text-decoration-skip-ink:none; }
@@ -108,5 +109,5 @@ html[data-language=paper-zh] #paper-reader [data-paper-view=paper-zh] { display:
 }
 @media print {
   .has-comments .reader-sheet { display:block;max-width:none; }
-  .page-comments { display:none; }
+  .page-comments,.comments-tail { display:none; }
 }
