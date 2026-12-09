@@ -9,6 +9,7 @@
 }
 *,*::before,*::after { box-sizing:border-box; }
 [hidden] { display:none!important; }
+html { scroll-padding-top:0; }
 body { margin:0;background:var(--app-paper);color:var(--app-ink);font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere; }
 button,textarea { font:inherit; }
 button { cursor:pointer; }
