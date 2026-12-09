@@ -27,7 +27,7 @@ function page(doc) {
 <button type="button" data-mode="paper-zh" aria-pressed="false">中文论文</button></div></header>
 <div class="app-shell"><nav id="app-toc" aria-label="目录" hidden><ul>${toc}</ul></nav>
 <main id="paper-reader" aria-label="论文">${doc.markup}</main>
-<section id="discussion" aria-label="备注与评论" hidden><header class="discussion-header"><h2>备注与评论</h2><span id="note-count"></span></header>
+<section id="discussion" aria-label="备注与评论" hidden><header class="discussion-header"><h2>备注与评论</h2><div class="discussion-actions"><span id="note-count"></span><button type="button" id="clear-selection" hidden>取消选中</button></div></header>
 <p id="notice" role="status" hidden></p><div id="discussion-list"></div></section></div>
 <script type="application/json" id="document-meta">${meta}</script></body></html>`;
 }

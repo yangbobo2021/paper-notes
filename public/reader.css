@@ -16,7 +16,7 @@ button:disabled { cursor:wait;opacity:.55; }
 button:focus-visible, textarea:focus-visible,a:focus-visible { outline:2px solid var(--app-accent);outline-offset:2px; }
 .app-toolbar { position:sticky;top:0;z-index:5;background:var(--app-paper);border-bottom:1px solid var(--app-edge);display:flex;justify-content:space-between;align-items:center;gap:.5rem;min-height:62px;padding:.6rem 1.25rem; }
 .app-identity,.app-language { display:flex;gap:.45rem;align-items:center; }
-.app-toolbar button,.note-actions button,.editor-buttons button,.new-note { padding:.25rem .6rem;border:1px solid var(--app-edge);border-radius:5px;background:var(--app-surface);color:var(--app-ink); }
+.app-toolbar button,.note-actions button,.editor-buttons button,.new-note,#clear-selection { padding:.25rem .6rem;border:1px solid var(--app-edge);border-radius:5px;background:var(--app-surface);color:var(--app-ink); }
 .app-language button[aria-pressed=true], button.primary { background:var(--app-accent);border-color:var(--app-accent);color:#fff; }
 .app-shell { --toc:0px;--rail:0px;display:grid;grid-template-columns:var(--toc) minmax(0,1fr) var(--rail);grid-template-areas:"toc paper rail";max-width:1600px;margin:auto; }
 .app-shell:has(>#app-toc:not([hidden])) { --toc:185px; }
@@ -40,6 +40,8 @@ html[data-language=paper-zh] #paper-reader [data-paper-view=paper-zh] { display:
 }
 .discussion-header { display:flex;align-items:baseline;justify-content:space-between;margin:0 0 .5rem;gap:.5rem; }
 .discussion-header h2 { font-size:1rem;margin:0; }
+.discussion-actions { display:flex;align-items:center;gap:.5rem; }
+#clear-selection { font-size:.78rem;white-space:nowrap; }
 #note-count,#notice { color:var(--app-muted);font-size:.8rem; }
 #notice.error { color:#9b342e; }
 .note-group { margin:0 0 .55rem;scroll-margin-top:70px; }
