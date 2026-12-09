@@ -116,6 +116,25 @@ function button(label, action, className='') {
   return item;
 }
 
+const iconPaths = {
+  edit:'m4 16-.8 4.8L8 20l11-11-4-4L4 16Zm9-9 4 4m-2-6 1.5-1.5a1.4 1.4 0 0 1 2 0l2 2a1.4 1.4 0 0 1 0 2L19 9',
+  delete:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13m-8 3v7m4-7v7',
+};
+
+function iconButton(label, icon, action) {
+  const item=button('',action,`note-icon note-${icon}`);
+  item.setAttribute('aria-label',label);
+  item.title=label;
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 24 24');
+  svg.setAttribute('aria-hidden','true');
+  const path=document.createElementNS(svg.namespaceURI,'path');
+  path.setAttribute('d',iconPaths[icon]);
+  svg.append(path);
+  item.append(svg);
+  return item;
+}
+
 function timeLabel(value) {
   const time=node('time',{text:date.format(new Date(value))});
   time.dateTime=value;
@@ -237,6 +256,7 @@ function deselectSentence(preserveDraft = true) {
 function startEdit(note, round) {
   state.editor={noteId:note.id,version:note.version,roundId:round?.id,body:round?.question ?? note.body};
   render();
+  reader.querySelector(`[data-note-id="${note.id}"] textarea`)?.focus({preventScroll:true});
 }
 
 function card(note) {
@@ -246,6 +266,7 @@ function card(note) {
   article.dataset.status=note.status;
   const expanded=opened.has(note.id);
   const detailsId='note-details-'+note.id;
+  const path=base+'/'+note.id;
   const meta=node('span',{className:'note-meta'});
   meta.append(node('span',{className:'note-state',text:statusNames[note.status]}),timeLabel(note.updated_at));
   const toggle=button('',()=>{
@@ -257,22 +278,35 @@ function card(note) {
   toggle.setAttribute('aria-controls',detailsId);
   if (!expanded) toggle.append(node('span',{className:'note-preview',text:note.body}));
   toggle.append(meta);
-  article.append(toggle);
+  const heading=node('div',{className:'note-heading'});
+  const remove=iconButton('删除','delete',()=>{
+    if (window.confirm('删除这条备注及其问答记录？'))
+      mutate('DELETE',path,{version:note.version},()=>{
+        opened.delete(note.id);
+        if (state.editor?.noteId===note.id) state.editor=null;
+        if (state.followup?.noteId===note.id) state.followup=null;
+      });
+  });
+  remove.disabled=state.busy;
+  heading.append(toggle,remove);
+  article.append(heading);
   const content=node('div',{className:'note-details'});
   content.id=detailsId;
   content.hidden=!expanded;
   article.append(content);
   if (!expanded) return article;
 
-  const path=base+'/'+note.id;
   const draft=state.editor?.noteId===note.id ? state.editor : null;
   const first=note.rounds[0];
+  const last=note.rounds.at(-1);
   if (draft && !draft.roundId) {
     content.append(editorForm(draft,'编辑备注',
       ()=>mutate('PATCH',path,{body:draft.body,version:draft.version},()=>{state.editor=null;}),
       ()=>{state.editor=null;render();}));
   } else if (note.body!==first?.question) {
-    content.append(node('p',{className:'note-body',text:note.body}));
+    const body=node('p',{className:'note-body',text:note.body});
+    if (!first) body.append(iconButton('编辑','edit',()=>startEdit(note)));
+    content.append(body);
   }
 
   for (const round of note.rounds) {
@@ -283,7 +317,12 @@ function card(note) {
         ()=>mutate('PATCH',path+'/question',{body:draft.body,version:draft.version,round_id:round.id},()=>{state.editor=null;}),
         ()=>{state.editor=null;render();}));
     } else {
-      turn.append(node('p',{className:'round-text',text:round.question}));
+      const question=node('p',{className:'round-text',text:round.question});
+      if (!draft && round===last && round.answer===null) {
+        const label=round===first ? '编辑问题' : '编辑追问';
+        question.append(iconButton(label,'edit',()=>startEdit(note,round)));
+      }
+      turn.append(question);
     }
     if (round.answer !== null) {
       turn.append(node('h3',{text:'AI 回答'}),node('p',{className:'round-text',text:round.answer}));
@@ -297,14 +336,6 @@ function card(note) {
   }
 
   const actions=node('div',{className:'note-actions'});
-  const last=note.rounds.at(-1);
-  if (!draft) {
-    if (!first) actions.append(button('编辑',()=>startEdit(note)));
-    else if (last.answer===null) {
-      const label=last===first ? '编辑问题' : '编辑追问';
-      actions.append(button(label,()=>startEdit(note,last)));
-    }
-  }
   if (note.status==='pending_review' || note.status==='reviewed') {
     if (note.status==='pending_review') {
       actions.append(button('审阅并保存',()=>mutate('POST',path+'/review',{version:note.version},saved=>{
@@ -314,15 +345,7 @@ function card(note) {
     if (state.followup?.noteId!==note.id)
       actions.append(button('追问',()=>{state.followup={noteId:note.id,version:note.version,body:'@AI '};render();}));
   }
-  actions.append(button('删除',()=>{
-    if (window.confirm('删除这条备注及其问答记录？'))
-      mutate('DELETE',path,{version:note.version},()=>{
-        opened.delete(note.id);
-        if (state.editor?.noteId===note.id) state.editor=null;
-        if (state.followup?.noteId===note.id) state.followup=null;
-      });
-  },'danger'));
-  content.append(actions);
+  if (actions.childElementCount) content.append(actions);
   if (state.followup?.noteId===note.id) {
     const draft=state.followup;
     content.append(editorForm(draft,'追问',
