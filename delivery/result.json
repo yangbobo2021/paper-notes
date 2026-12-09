@@ -1,9 +1,10 @@
 {
   "status": "passed",
   "checks": [
-    "R1: bilingual markers, both related cards, hover does not alter open state or position; Escape, repeated click and the sidebar button clear selection without altering saved notes or card expansion, including after the last note is deleted",
+    "R1: bilingual markers, both related cards, hover does not alter open state or position; Escape, repeated click and the margin button clear selection without altering saved notes or card expansion, including after the last note is deleted",
+    "R4.2 desktop: first group aligns with its sentence, the colliding group moves down, the margin is transparent and has no scroll container, and the paper and both groups move by the window scroll distance",
     "R3: real CLI queue, two AI rounds, follow-up during review, review saved, history preserved after restart",
     "R2: minimal composer, cancel with no persistence, folded controls, save acknowledgement, retry, delete with marker and neighbor checks",
-    "R4: local process restarted over the same SQLite file; narrow-screen editor is visible inside its scrollable rail after 13 preceding cards; no external model or publication data used"
+    "R4: restart over SQLite; in a mixed import, printed-page comments stay with their page and unpaginated prose has adjacent comments. The narrow-screen editor fits after 13 earlier cards and before page two"
   ]
 }
