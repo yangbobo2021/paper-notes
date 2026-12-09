@@ -394,7 +394,7 @@ try {
   const mixedPages=long.markup
     .replaceAll('<span class="demo-sentence" data-paper-first="demo-s3"', '<span style="display:block;height:900px"></span><span class="demo-sentence" data-paper-first="demo-s3"')
     .replaceAll('</article></section>','</article><article class="demo-page paper-page"><p><span tabindex="0" data-paper-first="demo-s4" data-paper-sentence="demo-s4">Page two</span></p></article><p><span tabindex="0" data-paper-first="demo-s5" data-paper-sentence="demo-s5">Unpaginated prose</span></p></section>');
-  await writeFile(fixture,'<main id="paper-reader">'+mixedPages+'</main>');
+  await writeFile(fixture,'<style>.paper-stage { overflow-x:auto; }</style><main id="paper-reader">'+mixedPages+'</main>');
   await writeFile(index,JSON.stringify({title:long.title,title_zh:long.title_zh,pairs:long.sentences}));
   cli(['import','long',fixture,index]);
   for (let n=1;n<=13;n++) {
@@ -456,6 +456,67 @@ try {
     return prose.classList.contains('reader-content') && prose.querySelector('[data-paper-first="demo-s5"]');
   }));
   checks.push('R4: restart over SQLite; in a mixed import, printed-page comments stay with their page and unpaginated prose has adjacent comments. The narrow-screen editor fits after 13 earlier cards and before page two');
+
+  const longNotes=base+'/api/doc/long/notes';
+  const footerResponse=await fetch(longNotes,{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({sentence_id:'demo-s3',body:Array(40).fill('正文页尾的长备注').join('\n')}),
+  });
+  assert.equal(footerResponse.status,201);
+  const footerNote=await footerResponse.json();
+  await page.goto(base+'/p/long');
+  const footerCard=page.locator(`[data-note-id="${footerNote.id}"]`);
+  await footerCard.waitFor();
+  const pageGeometry=()=>page.evaluate(()=>{
+    const view=document.querySelector('[data-paper-view="'+document.documentElement.dataset.language+'"]');
+    const geometry=el=>{
+      const box=el.getBoundingClientRect();
+      return {top:box.top+scrollY,bottom:box.bottom+scrollY};
+    };
+    return {
+      papers:[...view.querySelectorAll('.paper-page')].map(geometry),
+      footer:geometry(view.querySelector('[data-group="demo-s3"]')),
+      following:geometry(view.querySelector('[data-group="demo-s4"]')),
+      tail:view.querySelector('.comments-tail')?.offsetHeight ?? 0,
+    };
+  });
+  const originalPages=(await pageGeometry()).papers;
+  await page.evaluate(y=>scrollTo(0,y-400),originalPages[1].top);
+  await page.screenshot({path:join(evidence,'page-gap-collapsed.png')});
+  await toggle(footerCard).click();
+  const expanded=await pageGeometry();
+  assert.deepEqual(expanded.papers,originalPages,'expanding a long footer note must preserve both paper bounds');
+  assert(expanded.footer.bottom>originalPages[1].top+50,'fixture must overflow across the page boundary');
+  assert(expanded.following.top>=expanded.footer.bottom+7,'cross-page cards must not overlap');
+  await page.screenshot({path:join(evidence,'page-gap-expanded.png')});
+  await footerCard.getByRole('button',{name:'编辑',exact:true}).click();
+  assert.deepEqual((await pageGeometry()).papers,originalPages,'switching to the editor must preserve the page gap');
+  await footerCard.getByRole('textbox',{name:'编辑备注'}).evaluate(input=>{input.style.height='1000px';});
+  await page.waitForFunction(()=>{
+    const footer=document.querySelector('[data-group="demo-s3"]').getBoundingClientRect();
+    const follower=document.querySelector('[data-group="demo-s4"]').getBoundingClientRect();
+    return follower.top>=footer.bottom+7;
+  });
+  assert.deepEqual((await pageGeometry()).papers,originalPages,'resizing the editor must preserve the page gap');
+  await footerCard.getByRole('button',{name:'取消',exact:true}).click();
+  await toggle(footerCard).click();
+  assert.deepEqual((await pageGeometry()).papers,originalPages,'collapsing the note must preserve the page gap');
+
+  const lastCard=cards('demo-s4').first();
+  await toggle(lastCard).click();
+  await lastCard.getByRole('button',{name:'编辑',exact:true}).click();
+  await lastCard.getByRole('textbox',{name:'编辑备注'}).evaluate(input=>{input.style.height='1500px';});
+  await page.waitForFunction(()=>document.querySelector(
+    '[data-paper-view="'+document.documentElement.dataset.language+'"] .comments-tail').offsetHeight>100);
+  const lastControls=lastCard.getByRole('button',{name:'确定',exact:true});
+  await lastControls.scrollIntoViewIfNeeded();
+  assert(await lastControls.evaluate(button=>{
+    const rect=button.getBoundingClientRect();
+    return rect.top>=0 && rect.bottom<=innerHeight
+      && button.closest('[data-paper-view]').scrollTop===0;
+  }),'the end of a long final note must be reachable using the window scroll');
+  assert.deepEqual((await pageGeometry()).papers,originalPages,'the final margin overflow must not move paper pages');
+  checks.push('R4.2: opening, collapsing and resizing a footer editor preserve both page bounds; margin cards avoid cross-page overlap and final overflow remains reachable through document scrolling');
   assert.deepEqual(errors,[]);
   await writeFile(join(evidence,'browser-result.json'),JSON.stringify({status:'passed',checks},null,2)+'\n');
   console.log(checks.join('\n'));
